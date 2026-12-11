@@ -1,3 +1,56 @@
+@php
+    // Feldgeometrie wie im Basis-Tab des Events-Moduls (x-nx-input-* size="sm"):
+    // normale Formularfelder in 12px.
+    $nxIn   = 'w-full rounded-[6px] border border-[color:var(--nx-line-strong)] bg-[color:var(--nx-surface)] px-2.5 py-1.5 text-xs text-[color:var(--nx-text)] transition-colors focus:outline-none focus:ring-1 focus:ring-[color:var(--nx-accent)] focus:border-[color:var(--nx-accent)]';
+    $nxInMn = $nxIn . ' font-mono';
+    $nxErr  = 'm-0 mt-1 text-xs text-[color:var(--nx-danger)]';
+    $nxHint = 'm-0 mt-1 text-xs text-[color:var(--nx-muted)]';
+
+    // Zeilenfelder wie in Raeume und Ablauf: ruhig bis zum Hovern, die Zeile
+    // selbst traegt die Hairline.
+    $feld = 'w-full rounded-[6px] border border-transparent bg-transparent px-2 py-1 text-xs text-[color:var(--nx-text)] transition-colors '
+          . 'placeholder-[color:var(--nx-faint)] hover:border-[color:var(--nx-line-strong)] focus:border-[color:var(--nx-accent)] focus:bg-white focus:outline-none';
+    $feldZahl = $feld . ' text-right tabular-nums';
+    // Felder der Hinzufuegen-Zeile: eine Schrift, eine Hoehe.
+    $neuFeld = 'h-9 w-full rounded-[6px] border border-[color:var(--nx-line-strong)] bg-[color:var(--nx-surface)] px-2.5 text-xs text-[color:var(--nx-text)] focus:border-[color:var(--nx-accent)] focus:outline-none';
+
+    // Spaltenkopf und Zeile der drei Listen (Bestuhlung, Mietpreise, Add-ons)
+    $kopf  = 'grid items-center gap-2 border-b border-[color:var(--nx-line)] bg-[color:var(--nx-bg)] px-4 py-1.5 text-xs font-semibold text-[color:var(--nx-muted)]';
+    $zeile = 'group grid items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-1.5 transition-colors last:border-0 hover:bg-[color:var(--nx-hover)]';
+    $zeileLoeschen = 'rounded-[6px] p-1.5 text-[color:var(--nx-faint)] opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-[rgba(224,49,49,.08)] hover:text-[color:var(--nx-danger)]';
+    $iconKnopf = 'rounded-[6px] p-1.5 text-[color:var(--nx-muted)] transition-colors hover:bg-[color:var(--nx-hover)] hover:text-[color:var(--nx-text)]';
+    $chip = 'shrink-0 rounded bg-[color:var(--nx-bg)] px-1.5 py-0.5 font-mono text-xs font-bold uppercase text-[color:var(--nx-muted)]';
+
+    $dropzone = 'cursor-pointer rounded-[8px] border border-dashed p-3 text-center transition-colors';
+    $dropzoneAn  = 'border-[color:var(--nx-accent)] bg-[color:var(--nx-accent-soft)]';
+    $dropzoneAus = 'border-[color:var(--nx-line-strong)] hover:bg-[color:var(--nx-hover)]';
+
+    $einheiten = [
+        ['value' => 'pro_tag',    'label' => 'pro Tag'],
+        ['value' => 'pro_va_tag', 'label' => 'pro VA-Tag'],
+        ['value' => 'einmalig',   'label' => 'einmalig'],
+        ['value' => 'pro_stueck', 'label' => 'pro Stück'],
+    ];
+
+    // Navigation links: Locations nach Site gruppiert, zuletzt die ohne Site.
+    $navGruppen = [];
+    $alle = collect($allLocations);
+    if ($allSites->isNotEmpty()) {
+        foreach ($allSites as $navSite) {
+            $locs = $alle->where('site_id', $navSite->id);
+            if ($locs->isNotEmpty()) {
+                $navGruppen[] = ['label' => $navSite->name, 'locations' => $locs];
+            }
+        }
+        $ohneSite = $alle->filter(fn ($l) => empty($l->site_id));
+        if ($ohneSite->isNotEmpty()) {
+            $navGruppen[] = ['label' => 'Ohne Site', 'locations' => $ohneSite];
+        }
+    } else {
+        $navGruppen[] = ['label' => null, 'locations' => $alle];
+    }
+@endphp
+
 <x-ui-page>
     {{-- Leaflet (OpenStreetMap) --}}
     @once
@@ -17,126 +70,79 @@
     <x-slot name="actionbar">
         <x-ui-page-actionbar :breadcrumbs="[
             ['label' => 'Locations', 'href' => route('locations.dashboard'), 'icon' => 'map-pin'],
-            ['label' => 'Verwalten', 'href' => route('locations.manage')],
+            ['label' => 'Locations', 'href' => route('locations.manage')],
             ['label' => $location->name],
         ]">
-            <x-slot name="left">
-                <x-ui-button variant="ghost" size="sm" :href="route('locations.manage')" wire:navigate>
-                    @svg('heroicon-o-arrow-left', 'w-4 h-4')
-                    <span>Zurück</span>
-                </x-ui-button>
-            </x-slot>
-            <x-ui-button variant="primary" size="sm" wire:click="save">
-                <span wire:loading.remove wire:target="save">
-                    @svg('heroicon-o-check', 'w-4 h-4')
-                    Speichern
-                </span>
-                <span wire:loading wire:target="save">Speichern …</span>
-            </x-ui-button>
-            <x-ui-button
-                variant="danger-outline"
-                size="sm"
-                wire:click="delete"
-                wire:confirm="Location &bdquo;{{ $location->name }}&ldquo; wirklich löschen?"
-            >
-                @svg('heroicon-o-trash', 'w-4 h-4')
-            </x-ui-button>
+            <div class="flex items-center gap-2">
+                <x-nx-button variant="ghost" icon type="button" title="Location löschen"
+                    class="hover:text-[color:var(--nx-danger)]"
+                    x-on:click="await $locationsConfirm({{ \Illuminate\Support\Js::from('Location „' . $location->name . '“ wirklich löschen?') }}, 'Location löschen') && $wire.delete()">
+                    @svg('heroicon-o-trash', 'w-4 h-4')
+                </x-nx-button>
+                <x-nx-button variant="primary" wire:click="save">
+                    <span wire:loading.remove wire:target="save" class="flex items-center gap-2">
+                        @svg('heroicon-o-check', 'w-4 h-4')
+                        Speichern
+                    </span>
+                    <span wire:loading wire:target="save">Speichern …</span>
+                </x-nx-button>
+            </div>
         </x-ui-page-actionbar>
     </x-slot>
 
+    {{-- Navigation zwischen den Locations - dieselbe Form wie die Navigation in der Veranstaltung --}}
     <x-slot name="sidebar">
-        <x-ui-page-sidebar title="Locations" width="w-72" :defaultOpen="true">
-            <div class="p-3 space-y-1">
-                @php
-                    $siteGroups = collect($allLocations)->groupBy('site_id');
-                    $hasSites = $allSites->isNotEmpty();
-                @endphp
-
-                @if($hasSites)
-                    {{-- Locations nach Site gruppiert --}}
-                    @foreach($allSites as $site)
-                        @php $siteLocs = $siteGroups->get($site->id, collect()); @endphp
-                        @if($siteLocs->isNotEmpty())
-                            <div class="pt-2 first:pt-0">
-                                <div class="px-3 py-1 text-[0.6rem] font-bold uppercase tracking-wider text-[var(--ui-muted)]">
-                                    {{ $site->name }}
-                                </div>
-                                @foreach($siteLocs as $loc)
-                                    <a href="{{ route('locations.show', $loc->uuid) }}" wire:navigate
-                                       class="flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors ml-2
-                                           {{ $currentUuid === $loc->uuid
-                                               ? 'bg-[var(--ui-primary)]/10 text-[var(--ui-primary)] font-semibold'
-                                               : 'text-[var(--ui-secondary)] hover:bg-[var(--ui-muted-5)]' }}">
-                                        <span class="font-mono font-bold text-[0.6rem] px-1.5 py-0.5 rounded bg-[var(--ui-muted-5)] border border-[var(--ui-border)]/60 uppercase">{{ $loc->kuerzel }}</span>
-                                        <span class="truncate">{{ $loc->name }}</span>
-                                    </a>
-                                @endforeach
-                            </div>
+        <x-ui-page-sidebar title="Locations" width="w-72" :defaultOpen="true" side="left">
+            <nav class="p-3 space-y-4 text-xs">
+                @foreach($navGruppen as $gruppe)
+                    <div>
+                        @if($gruppe['label'])
+                            <div class="text-xs font-medium text-[color:var(--nx-muted)] uppercase tracking-wider px-3 mb-1">{{ $gruppe['label'] }}</div>
                         @endif
-                    @endforeach
-
-                    {{-- Locations ohne Site --}}
-                    @php $unsitedLocs = $siteGroups->get('', collect())->merge($siteGroups->get(null, collect())); @endphp
-                    @if($unsitedLocs->isNotEmpty())
-                        <div class="pt-2">
-                            <div class="px-3 py-1 text-[0.6rem] font-bold uppercase tracking-wider text-[var(--ui-muted)]">
-                                Ohne Site
-                            </div>
-                            @foreach($unsitedLocs as $loc)
+                        <div class="space-y-0.5">
+                            @foreach($gruppe['locations'] as $loc)
                                 <a href="{{ route('locations.show', $loc->uuid) }}" wire:navigate
-                                   class="flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors ml-2
+                                   class="flex items-center gap-2 px-3 py-2 rounded-md transition no-underline
                                        {{ $currentUuid === $loc->uuid
-                                           ? 'bg-[var(--ui-primary)]/10 text-[var(--ui-primary)] font-semibold'
-                                           : 'text-[var(--ui-secondary)] hover:bg-[var(--ui-muted-5)]' }}">
-                                    <span class="font-mono font-bold text-[0.6rem] px-1.5 py-0.5 rounded bg-[var(--ui-muted-5)] border border-[var(--ui-border)]/60 uppercase">{{ $loc->kuerzel }}</span>
+                                           ? 'bg-[color:var(--nx-accent-soft)] text-[color:var(--nx-accent)] font-semibold'
+                                           : 'text-[color:var(--nx-text)] hover:bg-[color:var(--nx-hover)]' }}">
+                                    <span class="{{ $chip }}">{{ $loc->kuerzel }}</span>
                                     <span class="truncate">{{ $loc->name }}</span>
                                 </a>
                             @endforeach
                         </div>
-                    @endif
-                @else
-                    {{-- Keine Sites: flache Liste wie bisher --}}
-                    @foreach($allLocations as $loc)
-                        <a href="{{ route('locations.show', $loc->uuid) }}" wire:navigate
-                           class="flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors
-                               {{ $currentUuid === $loc->uuid
-                                   ? 'bg-[var(--ui-primary)]/10 text-[var(--ui-primary)] font-semibold'
-                                   : 'text-[var(--ui-secondary)] hover:bg-[var(--ui-muted-5)]' }}">
-                            <span class="font-mono font-bold text-[0.6rem] px-1.5 py-0.5 rounded bg-[var(--ui-muted-5)] border border-[var(--ui-border)]/60 uppercase">{{ $loc->kuerzel }}</span>
-                            <span class="truncate">{{ $loc->name }}</span>
-                        </a>
-                    @endforeach
-                @endif
-            </div>
+                    </div>
+                @endforeach
+            </nav>
         </x-ui-page-sidebar>
     </x-slot>
 
     <x-slot name="activity">
         <x-ui-page-sidebar title="Aktivitäten" width="w-80" :defaultOpen="false" storeKey="activityOpen" side="right">
             @if(empty($activityItems))
-                <div class="p-6 text-sm text-[var(--ui-muted)]">Keine Aktivitäten verfügbar</div>
+                <x-nx-empty icon="heroicon-o-bolt">Keine Aktivitäten</x-nx-empty>
             @else
                 <div class="p-3 space-y-3">
                     @foreach($activityItems as $act)
-                        <div class="flex items-start gap-2 text-[0.65rem]">
-                            <div class="w-6 h-6 rounded-full bg-[var(--ui-muted-5)] border border-[var(--ui-border)] flex items-center justify-center flex-shrink-0 mt-0.5">
-                                @svg('heroicon-o-user', 'w-3 h-3 text-[var(--ui-muted)]')
+                        <div class="flex items-start gap-2 text-xs">
+                            <div class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[color:var(--nx-bg)] border border-[color:var(--nx-line)]">
+                                @svg('heroicon-o-user', 'w-3 h-3 text-[color:var(--nx-muted)]')
                             </div>
-                            <div class="flex-1 min-w-0">
-                                <div class="flex items-center gap-1">
-                                    <span class="font-semibold text-[var(--ui-secondary)]">{{ $act['user_name'] }}</span>
-                                    <span class="text-[var(--ui-muted)]" title="{{ $act['created_at_full'] ?? '' }}">{{ $act['created_at'] }}</span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-semibold text-[color:var(--nx-text)]">{{ $act['user_name'] }}</span>
+                                    <span class="text-[color:var(--nx-faint)]" title="{{ $act['created_at_full'] ?? '' }}">{{ $act['created_at'] }}</span>
                                 </div>
                                 @if(!empty($act['message']))
-                                    <p class="text-[var(--ui-secondary)] mt-0.5">{{ $act['message'] }}</p>
+                                    <p class="m-0 mt-0.5 text-[color:var(--nx-text)]">{{ $act['message'] }}</p>
                                 @else
-                                    <p class="text-[var(--ui-muted)] mt-0.5">
+                                    <p class="m-0 mt-0.5 text-[color:var(--nx-muted)]">
                                         @switch($act['name'])
                                             @case('created') Location erstellt @break
                                             @case('updated')
                                                 Location aktualisiert
                                                 @if(!empty($act['properties']))
-                                                    <span class="text-[0.58rem]">
+                                                    <span class="text-[color:var(--nx-faint)]">
                                                         ({{ implode(', ', array_keys($act['properties'])) }})
                                                     </span>
                                                 @endif
@@ -155,151 +161,131 @@
     </x-slot>
 
     <x-ui-page-container>
-        <form wire:submit.prevent="save" class="space-y-6">
+        @include('locations::partials.confirm-modal')
 
-            {{-- ===== Panel: Stammdaten ===== --}}
-            <x-ui-panel title="Stammdaten" subtitle="Name, Kapazitäten und Grunddaten">
-                <div class="space-y-4 p-1">
-                    <div class="grid grid-cols-[1fr_140px] gap-3">
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Name *</label>
-                            <input wire:model="name" type="text" placeholder="z.B. Großer Saal"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                            @error('name') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
+        {{-- Alle Abschnitte untereinander, jeder als Kachel (x-locations::kachel) -
+             derselbe Aufbau wie der Basis-Tab einer Veranstaltung. Reihenfolge:
+             was und wo, dann Kapazitaeten und Preise, zuletzt Dateien und Booklet. --}}
+        <form wire:submit.prevent="save" class="space-y-4 max-w-[960px] pb-10">
+
+            {{-- ===== Stammdaten ===== --}}
+            <x-locations::kachel title="Stammdaten" subtitle="Name, Kapazitäten und Grunddaten">
+                <div class="p-2 space-y-0.5">
+                    <x-nx-property-row icon="heroicon-o-building-office" label="Name *">
+                        <input wire:model="name" type="text" placeholder="z.B. Großer Saal" class="{{ $nxIn }} font-medium">
+                        @error('name') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-hashtag" label="Kürzel *">
+                        <input wire:model="kuerzel" type="text" placeholder="z.B. GOH" maxlength="20" class="{{ $nxInMn }} max-w-[10rem] uppercase">
+                        @error('kuerzel') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-building-library" label="Site (Standort)">
+                        {{-- Dieselbe Auswahl wie ueberall im Events-Modul statt eines nativen <select> --}}
+                        @include('locations::partials.auswahl', [
+                            'model'   => 'site_id',
+                            'label'   => '— Kein Site —',
+                            'options' => $allSites->map(fn ($s) => ['value' => (string) $s->id, 'label' => $s->name])->values()->all(),
+                            'aktiv'   => (string) ($site_id ?? ''),
+                            'suchbar' => $allSites->count() > 8,
+                            'voll'    => true,
+                            'klein'   => true,
+                            'breite'  => 'w-72',
+                        ])
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-users" label="PAX Min / Max">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <input wire:model="pax_min" type="number" min="0" placeholder="Min" class="{{ $nxInMn }}">
+                                @error('pax_min') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <input wire:model="pax_max" type="number" min="0" placeholder="Max (inkl. Personal)" title="PAX Max inkl. Personal" class="{{ $nxInMn }}">
+                                @error('pax_max') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                            </div>
                         </div>
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Kürzel *</label>
-                            <input wire:model="kuerzel" type="text" placeholder="z.B. GOH" maxlength="20"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                            @error('kuerzel') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-arrows-pointing-out" label="Größe (qm)">
+                        <input wire:model="groesse_qm" type="number" step="0.01" min="0" placeholder="z.B. 400" class="{{ $nxInMn }} max-w-[10rem]">
+                        @error('groesse_qm') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-identification" label="Hallennummer">
+                        <input wire:model="hallennummer" type="text" maxlength="30" placeholder="z.B. 11" class="{{ $nxInMn }} max-w-[10rem]">
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-tag" label="Anlässe">
+                        <input wire:model="anlaesseInput" type="text" placeholder="z.B. Hochzeit, Firmenfeier, Tagung" class="{{ $nxIn }}">
+                        <p class="{{ $nxHint }}">Komma-getrennt</p>
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-check-circle" label="Eigenschaften" class="!items-start">
+                        <div class="space-y-1.5 py-1">
+                            <label class="flex cursor-pointer select-none items-center gap-2 text-xs text-[color:var(--nx-text)]">
+                                <input wire:model="barrierefrei" type="checkbox" class="h-4 w-4 cursor-pointer rounded-[4px] accent-[var(--nx-accent)]">
+                                <span>Barrierefrei</span>
+                            </label>
+                            <label class="flex cursor-pointer select-none items-center gap-2 text-xs text-[color:var(--nx-text)]">
+                                <input wire:model="mehrfachbelegung" type="checkbox" class="h-4 w-4 cursor-pointer rounded-[4px] accent-[var(--nx-accent)]">
+                                <span>Mehrfachbelegung erlaubt</span>
+                                <span class="text-[color:var(--nx-faint)]">– Raum kann an einem Tag mehrfach gebucht werden</span>
+                            </label>
                         </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 gap-3">
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Site (Standort)</label>
-                            <select wire:model="site_id"
-                                    class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                <option value="">— Kein Site —</option>
-                                @foreach($allSites as $site)
-                                    <option value="{{ $site->id }}">{{ $site->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">PAX Min</label>
-                            <input wire:model="pax_min" type="number" min="0" placeholder="0"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                            @error('pax_min') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">PAX Max (inkl. Personal)</label>
-                            <input wire:model="pax_max" type="number" min="0" placeholder="0"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                            @error('pax_max') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-[1fr_140px_auto] gap-3 items-end">
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Größe (qm)</label>
-                            <input wire:model="groesse_qm" type="number" step="0.01" min="0" placeholder="z.B. 400"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                            @error('groesse_qm') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Hallennummer</label>
-                            <input wire:model="hallennummer" type="text" maxlength="30" placeholder="z.B. 11"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                        </div>
-                        <label class="flex items-center gap-2 cursor-pointer select-none pb-2">
-                            <input wire:model="barrierefrei" type="checkbox"
-                                   class="w-4 h-4 accent-[var(--ui-primary)] cursor-pointer">
-                            <span class="text-xs font-medium text-[var(--ui-secondary)]">Barrierefrei</span>
-                        </label>
-                    </div>
-
-                    <div>
-                        <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Besonderheit</label>
-                        <textarea wire:model="besonderheit" rows="2" placeholder="z.B. 3 verfahrbare Kronleuchter"
-                                  class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30"></textarea>
-                        <p class="mt-1 text-[0.62rem] text-[var(--ui-muted)]">Kurze, prägnante Hervorhebung (1–2 Sätze).</p>
-                    </div>
-
-                    <div>
-                        <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Beschreibung</label>
-                        <textarea wire:model="beschreibung" rows="6" placeholder="Längere Beschreibung der Location für Kunden — Geschichte, Charakter, Besonderheiten…"
-                                  class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30"></textarea>
-                        @error('beschreibung') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
-                        <p class="mt-1 text-[0.62rem] text-[var(--ui-muted)]">Marketing-Text / Historie / Kundeninfo. Längerer Fließtext, später für Angebote, Web-Auftritt etc. nutzbar.</p>
-                    </div>
-
-                    <div>
-                        <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Anlässe</label>
-                        <input wire:model="anlaesseInput" type="text" placeholder="z.B. Hochzeit, Firmenfeier, Tagung"
-                               class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                        <p class="mt-1 text-[0.62rem] text-[var(--ui-muted)]">Komma-getrennt</p>
-                    </div>
-
-                    <div>
-                        <label class="flex items-center gap-2 cursor-pointer select-none">
-                            <input wire:model="mehrfachbelegung" type="checkbox"
-                                   class="w-4 h-4 accent-[var(--ui-primary)] cursor-pointer">
-                            <span class="text-xs font-medium text-[var(--ui-secondary)]">Mehrfachbelegung erlaubt</span>
-                        </label>
-                        <p class="text-[0.62rem] text-[var(--ui-muted)] mt-1 ml-6">Raum kann an einem Tag mehrfach gebucht werden</p>
-                    </div>
+                    </x-nx-property-row>
                 </div>
-            </x-ui-panel>
+            </x-locations::kachel>
 
-            {{-- ===== Panel: Adresse & Karte ===== --}}
-            <x-ui-panel title="Adresse & Karte" subtitle="Standort und Geocoding">
+            {{-- ===== Texte ===== --}}
+            <x-locations::kachel title="Texte" subtitle="Besonderheit und Beschreibung für Kunden">
+                <div class="p-2 space-y-0.5">
+                    <x-nx-property-row icon="heroicon-o-sparkles" label="Besonderheit" class="!items-start">
+                        <textarea wire:model="besonderheit" rows="2" placeholder="z.B. 3 verfahrbare Kronleuchter" class="{{ $nxIn }}"></textarea>
+                        <p class="{{ $nxHint }}">Kurze, prägnante Hervorhebung (1–2 Sätze).</p>
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-bars-3-bottom-left" label="Beschreibung" class="!items-start">
+                        <textarea wire:model="beschreibung" rows="6" placeholder="Längere Beschreibung der Location für Kunden — Geschichte, Charakter, Besonderheiten…" class="{{ $nxIn }}"></textarea>
+                        @error('beschreibung') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                        <p class="{{ $nxHint }}">Marketing-Text / Historie / Kundeninfo. Längerer Fließtext, später für Angebote, Web-Auftritt etc. nutzbar.</p>
+                    </x-nx-property-row>
+                </div>
+            </x-locations::kachel>
+
+            {{-- ===== Adresse & Karte ===== --}}
+            <x-locations::kachel title="Adresse & Karte" subtitle="Standort und Geocoding">
+                @if($latitude !== null && $longitude !== null)
+                    <x-slot name="action">
+                        <x-nx-button type="button" wire:click="clearCoordinates">
+                            @svg('heroicon-o-x-mark', 'w-3.5 h-3.5')
+                            <span>Position entfernen</span>
+                        </x-nx-button>
+                    </x-slot>
+                @endif
+
                 <div
                     x-data="locationMap({
                         initialLat: @js($latitude),
                         initialLng: @js($longitude),
                     })"
                     x-init="boot()"
-                    class="space-y-2 p-1"
+                    class="space-y-2 p-2"
                 >
-                    <div class="flex items-center justify-between">
-                        <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)]">Adresse</label>
-                        @if($latitude !== null && $longitude !== null)
-                            <button type="button" wire:click="clearCoordinates"
-                                    class="text-[0.62rem] text-[var(--ui-muted)] hover:text-red-600 flex items-center gap-1">
-                                @svg('heroicon-o-x-mark', 'w-3 h-3')
-                                Position entfernen
-                            </button>
-                        @endif
-                    </div>
-
                     <div class="relative z-[1000]">
                         <input
                             wire:model.live.debounce.400ms="adresse"
                             type="text"
                             placeholder="Straße Nr., PLZ Ort"
                             autocomplete="off"
-                            class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30"
+                            class="{{ $nxIn }}"
                         />
                         <div wire:loading wire:target="adresse,searchAddress"
-                             class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ui-muted)]">
+                             class="absolute right-3 top-1/2 -translate-y-1/2 text-[color:var(--nx-muted)]">
                             @svg('heroicon-o-arrow-path', 'w-4 h-4 animate-spin')
                         </div>
 
                         @if(!empty($addressSuggestions))
-                            <ul class="absolute left-0 right-0 top-full mt-1 bg-white border border-[var(--ui-border)] rounded-md shadow-xl max-h-60 overflow-y-auto z-[1100]">
+                            <ul class="absolute left-0 right-0 top-full z-[1100] m-0 mt-1 max-h-60 list-none overflow-y-auto rounded-[8px] border border-[color:var(--nx-line)] bg-[color:var(--nx-surface)] p-0 py-1 shadow-[var(--nx-shadow-pop)]">
                                 @foreach($addressSuggestions as $i => $s)
                                     <li>
-                                        <button type="button"
-                                                wire:click.prevent="selectSuggestion({{ $i }})"
-                                                class="w-full text-left px-3 py-2 text-xs hover:bg-[var(--ui-muted-5)] border-b border-[var(--ui-border)]/30 last:border-b-0">
-                                            <div class="flex items-start gap-2">
-                                                @svg('heroicon-o-map-pin', 'w-3.5 h-3.5 text-[var(--ui-muted)] flex-shrink-0 mt-0.5')
-                                                <span class="line-clamp-2">{{ $s['display'] }}</span>
-                                            </div>
+                                        <button type="button" wire:click.prevent="selectSuggestion({{ $i }})"
+                                                class="flex w-full items-start gap-2 px-3 py-1.5 text-left text-xs text-[color:var(--nx-text)] transition-colors hover:bg-[color:var(--nx-hover)]">
+                                            @svg('heroicon-o-map-pin', 'w-3.5 h-3.5 text-[color:var(--nx-faint)] shrink-0 mt-0.5')
+                                            <span class="line-clamp-2">{{ $s['display'] }}</span>
                                         </button>
                                     </li>
                                 @endforeach
@@ -309,245 +295,219 @@
 
                     <div wire:ignore class="relative z-0">
                         <div x-ref="mapContainer"
-                             class="w-full h-56 rounded-md border border-[var(--ui-border)] bg-[var(--ui-muted-5)] overflow-hidden"></div>
+                             class="h-56 w-full overflow-hidden rounded-[8px] border border-[color:var(--nx-line)] bg-[color:var(--nx-bg)]"></div>
                     </div>
 
-                    <div class="flex items-center justify-between text-[0.6rem]">
+                    <div class="flex items-center justify-between text-xs">
                         @if($latitude !== null && $longitude !== null)
-                            <span class="font-mono text-[var(--ui-muted)]">
+                            <span class="font-mono tabular-nums text-[color:var(--nx-muted)]">
                                 {{ number_format($latitude, 6) }}, {{ number_format($longitude, 6) }}
                             </span>
                         @else
-                            <span class="text-[var(--ui-muted)]">Tipp: Adresse eingeben und einen Vorschlag auswählen, um die Karte zu setzen.</span>
+                            <span class="text-[color:var(--nx-faint)]">Tipp: Adresse eingeben und einen Vorschlag auswählen, um die Karte zu setzen.</span>
                         @endif
-                        <span class="text-[var(--ui-muted)]">Karte: © OpenStreetMap</span>
+                        <span class="text-[color:var(--nx-faint)]">Karte: © OpenStreetMap</span>
                     </div>
                 </div>
-            </x-ui-panel>
+            </x-locations::kachel>
 
-            {{-- ===== Panel: Bestuhlungsoptionen ===== --}}
-            <x-ui-panel title="Bestuhlungsoptionen" subtitle="Kapazitäten je Bestuhlung (ca.-Werte)">
-                <div class="space-y-2 p-1">
-                    <div class="flex items-center justify-end">
-                        <button type="button" wire:click="addSeatingRow"
-                                class="text-[0.62rem] text-[var(--ui-primary)] hover:underline flex items-center gap-1">
-                            @svg('heroicon-o-plus', 'w-3 h-3')
-                            Zeile hinzufügen
-                        </button>
+            {{-- ===== Bestuhlungsoptionen ===== --}}
+            <x-locations::kachel title="Bestuhlungsoptionen"
+                :subtitle="count($seatingRows) . ' ' . (count($seatingRows) === 1 ? 'Option' : 'Optionen') . ' · Kapazitäten je Bestuhlung (ca.-Werte)'">
+                <x-slot name="action">
+                    <x-nx-button type="button" wire:click="addSeatingRow">
+                        @svg('heroicon-o-plus', 'w-3.5 h-3.5')
+                        <span>Zeile</span>
+                    </x-nx-button>
+                </x-slot>
+
+                @if(empty($seatingRows))
+                    <x-nx-empty icon="heroicon-o-squares-2x2">Noch keine Bestuhlungsoptionen gepflegt</x-nx-empty>
+                @else
+                    <div class="{{ $kopf }} grid-cols-[1fr_120px_32px]">
+                        <span class="px-2">Bestuhlung</span>
+                        <span class="px-2 text-right">bis zu PAX</span>
+                        <span></span>
                     </div>
-                    @if(empty($seatingRows))
-                        <p class="text-[0.62rem] text-[var(--ui-muted)]">Noch keine Bestuhlungsoptionen gepflegt.</p>
-                    @else
-                        <div class="space-y-1.5">
-                            @foreach($seatingRows as $i => $row)
-                                <div class="grid grid-cols-[1fr_120px_auto] gap-2 items-center" wire:key="seating-{{ $row['_key'] ?? $i }}">
-                                    <input wire:model="seatingRows.{{ $i }}.label" type="text" placeholder="z.B. Reihenbestuhlung"
-                                           class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                    <input wire:model="seatingRows.{{ $i }}.pax_max_ca" type="number" min="0" placeholder="bis zu PAX"
-                                           class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                    <button type="button" wire:click="removeSeatingRow({{ $i }})"
-                                            class="text-[0.62rem] text-red-600 hover:bg-red-50 rounded p-1.5">
-                                        @svg('heroicon-o-trash', 'w-3.5 h-3.5')
-                                    </button>
-                                </div>
-                            @endforeach
-                        </div>
-                    @endif
-                    <p class="text-[0.62rem] text-[var(--ui-muted)]">Reine ca.-Hinweise. Mischformen aus runden/eckigen Tischen sind nicht abgebildet.</p>
-                </div>
-            </x-ui-panel>
-
-            {{-- ===== Panel: Mietpreise ===== --}}
-            <x-ui-panel title="Mietpreise" subtitle="Netto-Preise pro Tag-Typ">
-                <div class="space-y-2 p-1">
-                    <div class="flex items-center justify-end">
-                        <button type="button" wire:click="addPricingRow"
-                                class="text-[0.62rem] text-[var(--ui-primary)] hover:underline flex items-center gap-1">
-                            @svg('heroicon-o-plus', 'w-3 h-3')
-                            Zeile hinzufügen
-                        </button>
-                    </div>
-                    @if(empty($pricingRows))
-                        <p class="text-[0.62rem] text-[var(--ui-muted)]">Noch keine Mietpreise gepflegt.</p>
-                    @else
-                        <div class="space-y-1.5">
-                            @foreach($pricingRows as $i => $row)
-                                <div class="grid grid-cols-[1fr_120px_1fr_180px_auto] gap-2 items-center" wire:key="pricing-{{ $row['_key'] ?? $i }}">
-                                    <input wire:model="pricingRows.{{ $i }}.day_type_label" type="text" placeholder="Tag-Typ (z.B. Veranstaltungstag)"
-                                           class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                    <input wire:model="pricingRows.{{ $i }}.price_net" type="number" step="0.01" min="0" placeholder="Preis €"
-                                           class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                    <input wire:model="pricingRows.{{ $i }}.label" type="text" placeholder="Optionales Label"
-                                           class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                    <div class="flex items-center gap-1">
-                                        <input wire:model="pricingRows.{{ $i }}.article_number" type="text" maxlength="30"
-                                               placeholder="Artikelnr."
-                                               title="Artikelnummer aus Events-Stamm. Suche per Lupe."
-                                               class="flex-1 min-w-0 border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                        <button type="button" wire:click="openArticlePicker({{ $i }})"
-                                                class="text-[var(--ui-primary)] hover:bg-[var(--ui-primary)]/10 rounded p-1.5"
-                                                title="Artikel suchen">
-                                            @svg('heroicon-o-magnifying-glass', 'w-3.5 h-3.5')
-                                        </button>
-                                        @if(!empty($row['article_number']))
-                                            <button type="button" wire:click="clearArticleNumber({{ $i }})"
-                                                    class="text-[var(--ui-muted)] hover:bg-red-50 hover:text-red-600 rounded p-1"
-                                                    title="Artikel-Verknuepfung entfernen">
-                                                @svg('heroicon-o-x-mark', 'w-3 h-3')
-                                            </button>
-                                        @endif
-                                    </div>
-                                    <button type="button" wire:click="removePricingRow({{ $i }})"
-                                            class="text-[0.62rem] text-red-600 hover:bg-red-50 rounded p-1.5">
-                                        @svg('heroicon-o-trash', 'w-3.5 h-3.5')
-                                    </button>
-                                </div>
-                            @endforeach
-                        </div>
-                    @endif
-                    <p class="text-[0.62rem] text-[var(--ui-muted)]">Tag-Typ-Volltext muss mit den Tages-Typen aus den Events-Settings übereinstimmen (z.B. „Veranstaltungstag", „Aufbautag"). Optionale Artikelnummer verknüpft mit dem Events-Artikelstamm — bei der Einbuchung werden Gruppe, Name, MwSt, EK und Procurement-Type vom Artikel übernommen; der Preis bleibt aus dem Pricing-Eintrag.</p>
-                </div>
-            </x-ui-panel>
-
-            {{-- ===== Panel: Add-ons ===== --}}
-            <x-ui-panel title="Add-ons" subtitle="Optionale Zusatzleistungen">
-                <div class="space-y-2 p-1">
-                    <div class="flex items-center justify-end">
-                        <button type="button" wire:click="addAddonRow"
-                                class="text-[0.62rem] text-[var(--ui-primary)] hover:underline flex items-center gap-1">
-                            @svg('heroicon-o-plus', 'w-3 h-3')
-                            Zeile hinzufügen
-                        </button>
-                    </div>
-                    @if(empty($addonRows))
-                        <p class="text-[0.62rem] text-[var(--ui-muted)]">Noch keine Add-ons gepflegt.</p>
-                    @else
-                        <div class="space-y-1.5">
-                            @foreach($addonRows as $i => $row)
-                                <div class="grid grid-cols-[1fr_110px_120px_180px_auto_auto] gap-2 items-center" wire:key="addon-{{ $row['_key'] ?? $i }}">
-                                    <input wire:model="addonRows.{{ $i }}.label" type="text" placeholder="z.B. Heizung"
-                                           class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                    <input wire:model="addonRows.{{ $i }}.price_net" type="number" step="0.01" min="0" placeholder="Preis €"
-                                           class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                    <select wire:model="addonRows.{{ $i }}.unit"
-                                            class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                        <option value="pro_tag">pro Tag</option>
-                                        <option value="pro_va_tag">pro VA-Tag</option>
-                                        <option value="einmalig">einmalig</option>
-                                        <option value="pro_stueck">pro Stück</option>
-                                    </select>
-                                    <div class="flex items-center gap-1">
-                                        <input wire:model="addonRows.{{ $i }}.article_number" type="text" maxlength="30"
-                                               placeholder="Artikelnr."
-                                               title="Artikelnummer aus Events-Stamm. Suche per Lupe."
-                                               class="flex-1 min-w-0 border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                                        <button type="button" wire:click="openArticlePicker({{ $i }}, 'addon')"
-                                                class="text-[var(--ui-primary)] hover:bg-[var(--ui-primary)]/10 rounded p-1.5"
-                                                title="Artikel suchen">
-                                            @svg('heroicon-o-magnifying-glass', 'w-3.5 h-3.5')
-                                        </button>
-                                        @if(!empty($row['article_number']))
-                                            <button type="button" wire:click="clearArticleNumber({{ $i }}, 'addon')"
-                                                    class="text-[var(--ui-muted)] hover:bg-red-50 hover:text-red-600 rounded p-1"
-                                                    title="Artikel-Verknuepfung entfernen">
-                                                @svg('heroicon-o-x-mark', 'w-3 h-3')
-                                            </button>
-                                        @endif
-                                    </div>
-                                    <label class="flex items-center gap-1 text-[0.62rem] text-[var(--ui-secondary)] cursor-pointer select-none">
-                                        <input wire:model="addonRows.{{ $i }}.is_active" type="checkbox"
-                                               class="w-3.5 h-3.5 accent-[var(--ui-primary)]">
-                                        aktiv
-                                    </label>
-                                    <button type="button" wire:click="removeAddonRow({{ $i }})"
-                                            class="text-[0.62rem] text-red-600 hover:bg-red-50 rounded p-1.5">
-                                        @svg('heroicon-o-trash', 'w-3.5 h-3.5')
-                                    </button>
-                                </div>
-                            @endforeach
-                        </div>
-                    @endif
-                    <p class="text-[0.62rem] text-[var(--ui-muted)]">Optionale Artikelnummer verknüpft mit dem Events-Artikelstamm — bei der Einbuchung werden Gruppe, Name, MwSt, EK und Procurement-Type vom Artikel übernommen; der Preis bleibt aus dem Add-on-Eintrag, die Menge aus der Einheit oder dem User-Override.</p>
-                </div>
-            </x-ui-panel>
-
-            {{-- ===== Panel: Sperrzeiten ===== --}}
-            <x-ui-panel title="Sperrzeiten" subtitle="Tage, an denen die Location nicht buchbar ist">
-                <div class="space-y-2 p-1">
-                    @if(empty($blockingRows))
-                        <p class="text-[0.62rem] text-[var(--ui-muted)]">Keine Sperrzeiten hinterlegt.</p>
-                    @else
-                        <div class="space-y-1.5">
-                            @foreach($blockingRows as $row)
-                                <div class="flex items-center gap-2 p-2 rounded-md border border-[var(--ui-border)] bg-[var(--ui-muted-5)]"
-                                     wire:key="blocking-{{ $row['uuid'] }}">
-                                    @svg('heroicon-o-no-symbol', 'w-4 h-4 text-red-500 flex-shrink-0')
-                                    <span class="text-xs font-mono font-bold text-[var(--ui-secondary)]">
-                                        {{ \Carbon\Carbon::parse($row['start_date'])->format('d.m.Y') }}
-                                        @if($row['end_date'] !== $row['start_date'])
-                                            – {{ \Carbon\Carbon::parse($row['end_date'])->format('d.m.Y') }}
-                                        @endif
-                                    </span>
-                                    <span class="text-xs text-[var(--ui-muted)] flex-1 truncate">{{ $row['reason'] ?: '—' }}</span>
-                                    <button type="button" wire:click="deleteBlocking({{ $row['id'] }})"
-                                            wire:confirm="Sperrzeit wirklich löschen?"
-                                            class="text-[0.62rem] text-red-600 hover:bg-red-50 rounded p-1.5">
-                                        @svg('heroicon-o-trash', 'w-3.5 h-3.5')
-                                    </button>
-                                </div>
-                            @endforeach
-                        </div>
-                    @endif
-
-                    <div class="grid grid-cols-[140px_140px_1fr_auto] gap-2 items-start pt-1">
-                        <div>
-                            <input wire:model="newBlockingStart" type="date"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                            @error('newBlockingStart')
-                                <p class="text-[0.6rem] text-red-600 mt-0.5">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        <input wire:model="newBlockingEnd" type="date" title="Optional — leer = Eintages-Sperre"
-                               class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                        <input wire:model="newBlockingReason" type="text" maxlength="255" placeholder="Grund (z.B. Renovierung)"
-                               class="w-full border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                        <button type="button" wire:click="addBlocking"
-                                class="text-[0.62rem] text-[var(--ui-primary)] hover:underline flex items-center gap-1 py-1.5">
-                            @svg('heroicon-o-plus', 'w-3 h-3')
-                            Sperren
-                        </button>
-                    </div>
-                    <p class="text-[0.62rem] text-[var(--ui-muted)]">Gesperrte Tage gelten im Verfügbarkeits-Check und in der Auslastung als nicht buchbar (z.B. Renovierung, Eigenveranstaltung). Tagesgenau, beide Grenzen inklusive.</p>
-                </div>
-            </x-ui-panel>
-
-            {{-- ===== Panel: Grundriss ===== --}}
-            <x-ui-panel title="Grundriss" subtitle="Grundriss-Datei (S3)">
-                <div class="space-y-2 p-1">
-                    @if($grundrissFileName)
-                        <div class="flex items-center justify-end">
-                            <span class="text-[0.6rem] font-mono text-[var(--ui-muted)]">{{ $grundrissFileName }}</span>
-                        </div>
-                    @endif
-
-                    @if($grundrissPath)
-                        <div class="flex items-center gap-2 p-2 rounded-md border border-[var(--ui-border)] bg-[var(--ui-muted-5)]">
-                            @svg('heroicon-o-document', 'w-4 h-4 text-[var(--ui-primary)] flex-shrink-0')
-                            <span class="text-xs text-[var(--ui-secondary)] flex-1 line-clamp-1">Grundriss hinterlegt</span>
-                            @if($this->grundrissUrl)
-                                <a href="{{ $this->grundrissUrl }}" target="_blank" rel="noopener"
-                                   class="text-[0.62rem] text-[var(--ui-primary)] hover:underline flex items-center gap-1">
-                                    @svg('heroicon-o-arrow-top-right-on-square', 'w-3 h-3')
-                                    Anzeigen
-                                </a>
-                            @endif
-                            <button type="button"
-                                    wire:click="deleteGrundriss"
-                                    wire:confirm="Grundriss wirklich entfernen?"
-                                    class="text-[0.62rem] text-red-600 hover:underline flex items-center gap-1">
-                                @svg('heroicon-o-trash', 'w-3 h-3')
-                                Entfernen
+                    @foreach($seatingRows as $i => $row)
+                        <div class="{{ $zeile }} grid-cols-[1fr_120px_32px]" wire:key="seating-{{ $row['_key'] ?? $i }}">
+                            <input wire:model="seatingRows.{{ $i }}.label" type="text" placeholder="z.B. Reihenbestuhlung" class="{{ $feld }}">
+                            <input wire:model="seatingRows.{{ $i }}.pax_max_ca" type="number" min="0" placeholder="PAX" class="{{ $feldZahl }}">
+                            <button type="button" wire:click="removeSeatingRow({{ $i }})" title="Zeile entfernen" class="{{ $zeileLoeschen }}">
+                                @svg('heroicon-o-trash', 'w-3.5 h-3.5')
                             </button>
+                        </div>
+                    @endforeach
+                @endif
+                <p class="m-0 border-t border-[color:var(--nx-line)] px-4 py-2 text-xs text-[color:var(--nx-faint)]">Reine ca.-Hinweise. Mischformen aus runden/eckigen Tischen sind nicht abgebildet.</p>
+            </x-locations::kachel>
+
+            {{-- ===== Mietpreise ===== --}}
+            <x-locations::kachel title="Mietpreise"
+                :subtitle="count($pricingRows) . ' ' . (count($pricingRows) === 1 ? 'Preis' : 'Preise') . ' · netto pro Tag-Typ'">
+                <x-slot name="action">
+                    <x-nx-button type="button" wire:click="addPricingRow">
+                        @svg('heroicon-o-plus', 'w-3.5 h-3.5')
+                        <span>Zeile</span>
+                    </x-nx-button>
+                </x-slot>
+
+                @if(empty($pricingRows))
+                    <x-nx-empty icon="heroicon-o-banknotes">Noch keine Mietpreise gepflegt</x-nx-empty>
+                @else
+                    <div class="{{ $kopf }} grid-cols-[1fr_110px_1fr_190px_32px]">
+                        <span class="px-2">Tag-Typ</span>
+                        <span class="px-2 text-right">Preis €</span>
+                        <span class="px-2">Label</span>
+                        <span class="px-2">Artikel</span>
+                        <span></span>
+                    </div>
+                    @foreach($pricingRows as $i => $row)
+                        <div class="{{ $zeile }} grid-cols-[1fr_110px_1fr_190px_32px]" wire:key="pricing-{{ $row['_key'] ?? $i }}">
+                            <input wire:model="pricingRows.{{ $i }}.day_type_label" type="text" placeholder="z.B. Veranstaltungstag" class="{{ $feld }}">
+                            <input wire:model="pricingRows.{{ $i }}.price_net" type="number" step="0.01" min="0" placeholder="0,00" class="{{ $feldZahl }}">
+                            <input wire:model="pricingRows.{{ $i }}.label" type="text" placeholder="Optionales Label" class="{{ $feld }}">
+                            <div class="flex items-center gap-0.5">
+                                <input wire:model="pricingRows.{{ $i }}.article_number" type="text" maxlength="30"
+                                       placeholder="Artikelnr."
+                                       title="Artikelnummer aus Events-Stamm. Suche per Lupe."
+                                       class="{{ $feld }} min-w-0 flex-1 font-mono">
+                                <button type="button" wire:click="openArticlePicker({{ $i }})" title="Artikel suchen" class="{{ $iconKnopf }}">
+                                    @svg('heroicon-o-magnifying-glass', 'w-3.5 h-3.5')
+                                </button>
+                                @if(!empty($row['article_number']))
+                                    <button type="button" wire:click="clearArticleNumber({{ $i }})" title="Artikel-Verknüpfung entfernen" class="{{ $iconKnopf }}">
+                                        @svg('heroicon-o-x-mark', 'w-3.5 h-3.5')
+                                    </button>
+                                @endif
+                            </div>
+                            <button type="button" wire:click="removePricingRow({{ $i }})" title="Zeile entfernen" class="{{ $zeileLoeschen }}">
+                                @svg('heroicon-o-trash', 'w-3.5 h-3.5')
+                            </button>
+                        </div>
+                    @endforeach
+                @endif
+                <p class="m-0 border-t border-[color:var(--nx-line)] px-4 py-2 text-xs text-[color:var(--nx-faint)]">Tag-Typ-Volltext muss mit den Tages-Typen aus den Events-Settings übereinstimmen (z.B. „Veranstaltungstag", „Aufbautag"). Optionale Artikelnummer verknüpft mit dem Events-Artikelstamm — bei der Einbuchung werden Gruppe, Name, MwSt, EK und Procurement-Type vom Artikel übernommen; der Preis bleibt aus dem Pricing-Eintrag.</p>
+            </x-locations::kachel>
+
+            {{-- ===== Add-ons ===== --}}
+            <x-locations::kachel title="Add-ons"
+                :subtitle="count($addonRows) . ' ' . (count($addonRows) === 1 ? 'Zusatzleistung' : 'Zusatzleistungen') . ' · optional buchbar'">
+                <x-slot name="action">
+                    <x-nx-button type="button" wire:click="addAddonRow">
+                        @svg('heroicon-o-plus', 'w-3.5 h-3.5')
+                        <span>Zeile</span>
+                    </x-nx-button>
+                </x-slot>
+
+                @if(empty($addonRows))
+                    <x-nx-empty icon="heroicon-o-puzzle-piece">Noch keine Add-ons gepflegt</x-nx-empty>
+                @else
+                    <div class="{{ $kopf }} grid-cols-[1fr_110px_130px_190px_56px_32px]">
+                        <span class="px-2">Bezeichnung</span>
+                        <span class="px-2 text-right">Preis €</span>
+                        <span class="px-2">Einheit</span>
+                        <span class="px-2">Artikel</span>
+                        <span>Aktiv</span>
+                        <span></span>
+                    </div>
+                    @foreach($addonRows as $i => $row)
+                        <div class="{{ $zeile }} grid-cols-[1fr_110px_130px_190px_56px_32px]" wire:key="addon-{{ $row['_key'] ?? $i }}">
+                            <input wire:model="addonRows.{{ $i }}.label" type="text" placeholder="z.B. Heizung" class="{{ $feld }}">
+                            <input wire:model="addonRows.{{ $i }}.price_net" type="number" step="0.01" min="0" placeholder="0,00" class="{{ $feldZahl }}">
+                            @include('locations::partials.auswahl', [
+                                'model'   => 'addonRows.' . $i . '.unit',
+                                'label'   => 'Einheit',
+                                'options' => $einheiten,
+                                'aktiv'   => (string) ($row['unit'] ?? ''),
+                                'kompakt' => true,
+                                'leerbar' => false,
+                                'breite'  => 'w-40',
+                            ])
+                            <div class="flex items-center gap-0.5">
+                                <input wire:model="addonRows.{{ $i }}.article_number" type="text" maxlength="30"
+                                       placeholder="Artikelnr."
+                                       title="Artikelnummer aus Events-Stamm. Suche per Lupe."
+                                       class="{{ $feld }} min-w-0 flex-1 font-mono">
+                                <button type="button" wire:click="openArticlePicker({{ $i }}, 'addon')" title="Artikel suchen" class="{{ $iconKnopf }}">
+                                    @svg('heroicon-o-magnifying-glass', 'w-3.5 h-3.5')
+                                </button>
+                                @if(!empty($row['article_number']))
+                                    <button type="button" wire:click="clearArticleNumber({{ $i }}, 'addon')" title="Artikel-Verknüpfung entfernen" class="{{ $iconKnopf }}">
+                                        @svg('heroicon-o-x-mark', 'w-3.5 h-3.5')
+                                    </button>
+                                @endif
+                            </div>
+                            <label class="flex cursor-pointer select-none items-center" title="Add-on aktiv">
+                                <input wire:model="addonRows.{{ $i }}.is_active" type="checkbox" class="h-4 w-4 cursor-pointer rounded-[4px] accent-[var(--nx-accent)]">
+                            </label>
+                            <button type="button" wire:click="removeAddonRow({{ $i }})" title="Zeile entfernen" class="{{ $zeileLoeschen }}">
+                                @svg('heroicon-o-trash', 'w-3.5 h-3.5')
+                            </button>
+                        </div>
+                    @endforeach
+                @endif
+                <p class="m-0 border-t border-[color:var(--nx-line)] px-4 py-2 text-xs text-[color:var(--nx-faint)]">Optionale Artikelnummer verknüpft mit dem Events-Artikelstamm — bei der Einbuchung werden Gruppe, Name, MwSt, EK und Procurement-Type vom Artikel übernommen; der Preis bleibt aus dem Add-on-Eintrag, die Menge aus der Einheit oder dem User-Override.</p>
+            </x-locations::kachel>
+
+            {{-- ===== Sperrzeiten ===== --}}
+            <x-locations::kachel title="Sperrzeiten"
+                :subtitle="count($blockingRows) . ' ' . (count($blockingRows) === 1 ? 'Sperrzeit' : 'Sperrzeiten') . ' · Tage, an denen die Location nicht buchbar ist'">
+                @forelse($blockingRows as $row)
+                    <div class="group flex items-center gap-3 border-b border-[color:var(--nx-line)] px-4 py-2.5 transition-colors hover:bg-[color:var(--nx-hover)]"
+                         wire:key="blocking-{{ $row['uuid'] }}">
+                        @svg('heroicon-o-no-symbol', 'w-4 h-4 shrink-0 text-[color:var(--nx-danger)]')
+                        <span class="shrink-0 whitespace-nowrap text-xs font-semibold tabular-nums text-[color:var(--nx-text)]">
+                            {{ \Carbon\Carbon::parse($row['start_date'])->format('d.m.Y') }}
+                            @if($row['end_date'] !== $row['start_date'])
+                                – {{ \Carbon\Carbon::parse($row['end_date'])->format('d.m.Y') }}
+                            @endif
+                        </span>
+                        <span class="min-w-0 flex-1 truncate text-xs text-[color:var(--nx-muted)]">{{ $row['reason'] ?: '—' }}</span>
+                        <button type="button" title="Sperrzeit löschen"
+                                x-on:click="await $locationsConfirm('Sperrzeit wirklich löschen?') && $wire.deleteBlocking({{ (int) $row['id'] }})"
+                                class="{{ $zeileLoeschen }}">
+                            @svg('heroicon-o-trash', 'w-3.5 h-3.5')
+                        </button>
+                    </div>
+                @empty
+                    <x-nx-empty icon="heroicon-o-no-symbol" class="border-b border-[color:var(--nx-line)]">Keine Sperrzeiten hinterlegt</x-nx-empty>
+                @endforelse
+
+                {{-- Hinzufuegen-Zeile: eine Schrift, eine Knopfform --}}
+                <div class="grid grid-cols-[150px_150px_1fr_auto] items-start gap-2 px-4 py-3">
+                    <div>
+                        <input wire:model="newBlockingStart" type="date" title="Von" class="{{ $neuFeld }} tabular-nums">
+                        @error('newBlockingStart') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                    </div>
+                    <input wire:model="newBlockingEnd" type="date" title="Bis (optional — leer = Eintages-Sperre)" class="{{ $neuFeld }} tabular-nums">
+                    <input wire:model="newBlockingReason" type="text" maxlength="255" placeholder="Grund (z.B. Renovierung)" class="{{ $neuFeld }}">
+                    <x-nx-button type="button" size="md" wire:click="addBlocking">
+                        @svg('heroicon-o-plus', 'w-3.5 h-3.5')
+                        <span>Sperren</span>
+                    </x-nx-button>
+                </div>
+                <p class="m-0 border-t border-[color:var(--nx-line)] px-4 py-2 text-xs text-[color:var(--nx-faint)]">Gesperrte Tage gelten im Verfügbarkeits-Check und in der Auslastung als nicht buchbar (z.B. Renovierung, Eigenveranstaltung). Tagesgenau, beide Grenzen inklusive.</p>
+            </x-locations::kachel>
+
+            {{-- ===== Grundriss ===== --}}
+            <x-locations::kachel title="Grundriss" :subtitle="$grundrissFileName ?: 'Grundriss-Datei (S3)'">
+                <div class="p-2 space-y-2">
+                    @if($grundrissPath)
+                        <div class="flex items-center gap-2 rounded-[8px] border border-[color:var(--nx-line)] px-3 py-2">
+                            @svg('heroicon-o-document', 'w-4 h-4 shrink-0 text-[color:var(--nx-muted)]')
+                            <span class="line-clamp-1 flex-1 text-xs text-[color:var(--nx-text)]">Grundriss hinterlegt</span>
+                            @if($this->grundrissUrl)
+                                <x-nx-button :href="$this->grundrissUrl" target="_blank" rel="noopener">
+                                    @svg('heroicon-o-arrow-top-right-on-square', 'w-3.5 h-3.5')
+                                    <span>Anzeigen</span>
+                                </x-nx-button>
+                            @endif
+                            <x-nx-button type="button" variant="danger"
+                                x-on:click="await $locationsConfirm('Grundriss wirklich entfernen?') && $wire.deleteGrundriss()">
+                                @svg('heroicon-o-trash', 'w-3.5 h-3.5')
+                                <span>Entfernen</span>
+                            </x-nx-button>
                         </div>
                     @endif
 
@@ -564,30 +524,30 @@
                                  $refs.input.dispatchEvent(new Event('change', { bubbles: true }));
                              "
                              @click="$refs.input.click()"
-                             :class="over ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)]/5' : 'border-[var(--ui-border)] hover:bg-[var(--ui-muted-5)]/50'"
-                             class="border-2 border-dashed rounded-md p-3 text-center cursor-pointer transition-colors">
+                             :class="over ? '{{ $dropzoneAn }}' : '{{ $dropzoneAus }}'"
+                             class="{{ $dropzone }}">
                             <input type="file"
                                    wire:model="grundriss"
                                    x-ref="input"
                                    accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
                                    class="sr-only">
-                            <div class="flex items-center gap-2 justify-center text-[0.65rem] text-[var(--ui-muted)]">
+                            <div class="flex items-center justify-center gap-2 text-xs text-[color:var(--nx-muted)]">
                                 @svg('heroicon-o-cloud-arrow-up', 'w-4 h-4')
                                 <span>Datei hierher ziehen oder klicken</span>
                             </div>
                         </div>
-                        <div wire:loading wire:target="grundriss,updatedGrundriss" class="mt-1 flex items-center gap-1 text-[0.62rem] text-[var(--ui-muted)]">
+                        <div wire:loading wire:target="grundriss,updatedGrundriss" class="mt-1 flex items-center gap-1 text-xs text-[color:var(--nx-muted)]">
                             @svg('heroicon-o-arrow-path', 'w-3 h-3 animate-spin')
                             Upload läuft …
                         </div>
-                        @error('grundriss') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
-                        <p class="mt-1 text-[0.62rem] text-[var(--ui-muted)]">PDF, PNG, JPG oder WEBP (max. 20 MB). Wird im S3-Bucket abgelegt, nicht in der Datenbank.</p>
+                        @error('grundriss') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                        <p class="m-0 mt-1 text-xs text-[color:var(--nx-faint)]">PDF, PNG, JPG oder WEBP (max. 20 MB). Wird im S3-Bucket abgelegt, nicht in der Datenbank.</p>
                     </div>
                 </div>
-            </x-ui-panel>
+            </x-locations::kachel>
 
-            {{-- ===== Panel: Weitere Assets (ContextFile-basiert) ===== --}}
-            <x-ui-panel title="Weitere Assets" subtitle="Buffetstationen, Bestuhlungspläne, Fotos">
+            {{-- ===== Weitere Assets (ContextFile-basiert) ===== --}}
+            <x-locations::kachel title="Weitere Assets" subtitle="Buffetstationen, Bestuhlungspläne, Fotos">
                 @php
                     $assetSections = [
                         ['cat' => 'buffet',              'label' => 'Buffetstationen',          'accept' => '.pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp', 'hint' => 'PDF, PNG, JPG oder WEBP, max. 20 MB pro Datei. Mehrfachauswahl möglich.'],
@@ -597,281 +557,260 @@
                     ];
                 @endphp
 
-                <div class="space-y-4 p-1">
-                    @foreach($assetSections as $sec)
-                        @php
-                            $contextFiles = $fileReferences[$sec['cat']] ?? [];
-                            $legacyFiles = $legacyAssetFiles[$sec['cat']] ?? [];
-                            $hasContextFiles = !empty($contextFiles);
-                            $hasLegacyFiles = !empty($legacyFiles);
-                        @endphp
-                        <div class="space-y-2 {{ !$loop->first ? 'pt-3 border-t border-[var(--ui-border)]' : '' }}">
-                            <div class="flex items-center justify-between">
-                                <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)]">{{ $sec['label'] }}</label>
-                                <span class="text-[0.6rem] font-mono text-[var(--ui-muted)]">{{ count($contextFiles) + count($legacyFiles) }} hinterlegt</span>
-                            </div>
+                @foreach($assetSections as $sec)
+                    @php
+                        $contextFiles = $fileReferences[$sec['cat']] ?? [];
+                        $legacyFiles = $legacyAssetFiles[$sec['cat']] ?? [];
+                        $hasContextFiles = !empty($contextFiles);
+                        $hasLegacyFiles = !empty($legacyFiles);
+                    @endphp
 
-                            {{-- ContextFile-basierte Dateien --}}
-                            @if($hasContextFiles)
-                                <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
-                                    @foreach($contextFiles as $f)
-                                        @php $isHighlight = (bool) ($f['meta']['highlight'] ?? false); @endphp
-                                        <div class="relative border-2 rounded-md overflow-hidden bg-[var(--ui-muted-5)] transition-colors
-                                                    {{ $isHighlight ? 'border-amber-400 shadow-md shadow-amber-200/40' : 'border-[var(--ui-border)]' }}">
-                                            @if(($f['is_image'] ?? false) && ($f['thumbnail'] ?? $f['url'] ?? null))
-                                                <a href="{{ $f['url'] }}" target="_blank" rel="noopener" class="block bg-white">
-                                                    <img src="{{ $f['thumbnail'] ?? $f['url'] }}" alt="{{ $f['title'] ?? '' }}"
-                                                         class="w-full h-24 object-cover hover:opacity-90 transition-opacity">
-                                                </a>
-                                            @else
-                                                <div class="flex items-center justify-center h-24 bg-white text-[var(--ui-muted)]">
-                                                    @svg('heroicon-o-document', 'w-8 h-8')
-                                                </div>
-                                            @endif
-
-                                            {{-- Highlight-Toggle: nur fuer Bilder sinnvoll --}}
-                                            @if($f['is_image'] ?? false)
-                                                <button type="button"
-                                                        wire:click="toggleFileHighlight({{ $f['id'] }})"
-                                                        title="{{ $isHighlight ? 'Highlight entfernen' : 'Als Highlight markieren (kommt garantiert ins Booklet)' }}"
-                                                        class="absolute top-1 right-1 rounded-full p-1 backdrop-blur-sm transition-colors
-                                                               {{ $isHighlight
-                                                                   ? 'bg-amber-400 text-white shadow-sm hover:bg-amber-500'
-                                                                   : 'bg-white/80 text-[var(--ui-muted)] hover:bg-white hover:text-amber-500' }}">
-                                                    @if($isHighlight)
-                                                        @svg('heroicon-s-star', 'w-3.5 h-3.5')
-                                                    @else
-                                                        @svg('heroicon-o-star', 'w-3.5 h-3.5')
-                                                    @endif
-                                                </button>
-                                            @endif
-
-                                            <div class="p-1.5 flex items-center gap-1 text-[0.6rem]">
-                                                @if($f['url'] ?? null)
-                                                    <a href="{{ $f['url'] }}" target="_blank" rel="noopener"
-                                                       class="text-[var(--ui-primary)] hover:underline truncate flex-1"
-                                                       title="{{ $f['title'] ?? '' }}">
-                                                        {{ $f['title'] ?? 'Datei' }}
-                                                    </a>
-                                                @else
-                                                    <span class="truncate flex-1 text-[var(--ui-muted)]">{{ $f['title'] ?? 'Datei' }}</span>
-                                                @endif
-                                                <button type="button"
-                                                        wire:click="deleteFile({{ $f['id'] }})"
-                                                        wire:confirm="Datei wirklich entfernen?"
-                                                        class="text-red-600 hover:bg-red-50 rounded p-1">
-                                                    @svg('heroicon-o-trash', 'w-3 h-3')
-                                                </button>
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @endif
-
-                            {{-- Legacy S3-Dateien (read-only Fallback) --}}
-                            @if($hasLegacyFiles)
-                                @if($hasContextFiles)
-                                    <div class="flex items-center gap-2 text-[0.58rem] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
-                                        @svg('heroicon-o-exclamation-triangle', 'w-3 h-3 flex-shrink-0')
-                                        <span>Legacy-Dateien (S3): werden nach Migration in das neue System entfernt.</span>
-                                    </div>
-                                @endif
-                                <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
-                                    @foreach($legacyFiles as $f)
-                                        <div class="border border-[var(--ui-border)] rounded-md overflow-hidden bg-[var(--ui-muted-5)] {{ $hasContextFiles ? 'opacity-60' : '' }}">
-                                            @if($f['is_image'] && $f['url'])
-                                                <a href="{{ $f['url'] }}" target="_blank" rel="noopener" class="block bg-white">
-                                                    <img src="{{ $f['url'] }}" alt="{{ $f['filename'] }}"
-                                                         class="w-full h-24 object-cover hover:opacity-90 transition-opacity">
-                                                </a>
-                                            @else
-                                                <div class="flex items-center justify-center h-24 bg-white text-[var(--ui-muted)]">
-                                                    @svg('heroicon-o-document', 'w-8 h-8')
-                                                </div>
-                                            @endif
-                                            <div class="p-1.5 flex items-center gap-1 text-[0.6rem]">
-                                                @if($f['url'])
-                                                    <a href="{{ $f['url'] }}" target="_blank" rel="noopener"
-                                                       class="text-[var(--ui-primary)] hover:underline truncate flex-1"
-                                                       title="{{ $f['filename'] }}">
-                                                        {{ $f['filename'] }}
-                                                    </a>
-                                                @else
-                                                    <span class="truncate flex-1 text-[var(--ui-muted)]">{{ $f['filename'] }}</span>
-                                                @endif
-                                                <button type="button"
-                                                        wire:click="deleteLegacyAssetFile('{{ $sec['cat'] }}', '{{ $f['filename'] }}')"
-                                                        wire:confirm="Datei &bdquo;{{ $f['filename'] }}&ldquo; wirklich entfernen?"
-                                                        class="text-red-600 hover:bg-red-50 rounded p-1">
-                                                    @svg('heroicon-o-trash', 'w-3 h-3')
-                                                </button>
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @endif
-
-                            {{-- Upload-Dropzone --}}
-                            <div>
-                                <div x-data="{ over: false }"
-                                     @dragover.prevent.stop="over = true"
-                                     @dragleave.prevent.stop="over = false"
-                                     @drop.prevent.stop="
-                                         over = false;
-                                         if (!$event.dataTransfer.files.length) return;
-                                         const dt = new DataTransfer();
-                                         for (const f of $event.dataTransfer.files) dt.items.add(f);
-                                         $refs.input.files = dt.files;
-                                         $refs.input.dispatchEvent(new Event('change', { bubbles: true }));
-                                     "
-                                     @click="$refs.input.click()"
-                                     :class="over ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)]/5' : 'border-[var(--ui-border)] hover:bg-[var(--ui-muted-5)]/50'"
-                                     class="border-2 border-dashed rounded-md p-3 text-center cursor-pointer transition-colors">
-                                    <input type="file"
-                                           multiple
-                                           wire:model="newUploadFiles"
-                                           x-ref="input"
-                                           accept="{{ $sec['accept'] }}"
-                                           class="sr-only">
-                                    <div class="flex items-center gap-2 justify-center text-[0.65rem] text-[var(--ui-muted)]">
-                                        @svg('heroicon-o-cloud-arrow-up', 'w-4 h-4')
-                                        <span>Dateien hierher ziehen oder klicken (Mehrfachauswahl)</span>
-                                    </div>
-                                </div>
-                                @if(!empty($newUploadFiles))
-                                    <div class="mt-2 flex items-center gap-2">
-                                        <span class="text-[0.62rem] text-[var(--ui-muted)]">{{ count($newUploadFiles) }} Datei(en) ausgewählt</span>
-                                        <button type="button" wire:click="uploadFiles('{{ $sec['cat'] }}')"
-                                                class="text-[0.62rem] text-[var(--ui-primary)] font-semibold hover:underline flex items-center gap-1">
-                                            @svg('heroicon-o-cloud-arrow-up', 'w-3 h-3')
-                                            Hochladen
-                                        </button>
-                                    </div>
-                                @endif
-                                <div wire:loading wire:target="uploadFiles" class="mt-1 flex items-center gap-1 text-[0.62rem] text-[var(--ui-muted)]">
-                                    @svg('heroicon-o-arrow-path', 'w-3 h-3 animate-spin')
-                                    Upload läuft …
-                                </div>
-                                @error('newUploadFiles') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
-                                <p class="mt-1 text-[0.62rem] text-[var(--ui-muted)]">{{ $sec['hint'] }}</p>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            </x-ui-panel>
-
-            {{-- ===== Panel: Kunden-Booklet ===== --}}
-            <x-ui-panel title="Kunden-Booklet" subtitle="Magazin-PDF zum Teilen mit Interessenten">
-                @if(session('booklet_status'))
-                    <div class="mb-3 flex items-start gap-2 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs px-3 py-2 rounded-md">
-                        @svg('heroicon-o-check-circle', 'w-4 h-4 flex-shrink-0 mt-0.5')
-                        <span>{{ session('booklet_status') }}</span>
+                    {{-- Gruppenstreifen wie die Tageszeile in Raeume und Ablauf --}}
+                    <div class="flex items-center gap-2 border-b border-[color:var(--nx-line)] bg-[color:var(--nx-bg)] px-4 py-1.5 {{ !$loop->first ? 'border-t' : '' }}">
+                        @svg('heroicon-o-photo', 'w-3.5 h-3.5 text-[color:var(--nx-faint)]')
+                        <span class="text-xs font-semibold text-[color:var(--nx-muted)]">{{ $sec['label'] }}</span>
+                        <span class="ml-auto text-xs tabular-nums text-[color:var(--nx-faint)]">{{ count($contextFiles) + count($legacyFiles) }}</span>
                     </div>
-                @endif
 
-                <div class="space-y-4">
+                    <div class="space-y-2 px-2 py-3">
+                        {{-- ContextFile-basierte Dateien --}}
+                        @if($hasContextFiles)
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                                @foreach($contextFiles as $f)
+                                    @php $isHighlight = (bool) ($f['meta']['highlight'] ?? false); @endphp
+                                    <div class="relative overflow-hidden rounded-[8px] border bg-[color:var(--nx-surface)] transition-colors
+                                                {{ $isHighlight ? 'border-[color:var(--nx-warning)]' : 'border-[color:var(--nx-line)]' }}">
+                                        @if(($f['is_image'] ?? false) && ($f['thumbnail'] ?? $f['url'] ?? null))
+                                            <a href="{{ $f['url'] }}" target="_blank" rel="noopener" class="block bg-[color:var(--nx-bg)]">
+                                                <img src="{{ $f['thumbnail'] ?? $f['url'] }}" alt="{{ $f['title'] ?? '' }}"
+                                                     class="h-24 w-full object-cover transition-opacity hover:opacity-90">
+                                            </a>
+                                        @else
+                                            <div class="flex h-24 items-center justify-center bg-[color:var(--nx-bg)] text-[color:var(--nx-faint)]">
+                                                @svg('heroicon-o-document', 'w-8 h-8')
+                                            </div>
+                                        @endif
+
+                                        {{-- Highlight-Toggle: nur fuer Bilder sinnvoll --}}
+                                        @if($f['is_image'] ?? false)
+                                            <button type="button"
+                                                    wire:click="toggleFileHighlight({{ $f['id'] }})"
+                                                    title="{{ $isHighlight ? 'Highlight entfernen' : 'Als Highlight markieren (kommt garantiert ins Booklet)' }}"
+                                                    class="absolute right-1 top-1 rounded-full p-1 shadow-[var(--nx-shadow-pop)] transition-colors
+                                                           {{ $isHighlight
+                                                               ? 'bg-[color:var(--nx-warning)] text-white'
+                                                               : 'bg-[color:var(--nx-surface)] text-[color:var(--nx-faint)] hover:text-[color:var(--nx-warning)]' }}">
+                                                @if($isHighlight)
+                                                    @svg('heroicon-s-star', 'w-3.5 h-3.5')
+                                                @else
+                                                    @svg('heroicon-o-star', 'w-3.5 h-3.5')
+                                                @endif
+                                            </button>
+                                        @endif
+
+                                        <div class="flex items-center gap-1 px-2 py-1 text-xs">
+                                            @if($f['url'] ?? null)
+                                                <a href="{{ $f['url'] }}" target="_blank" rel="noopener"
+                                                   class="flex-1 truncate text-[color:var(--nx-text)] no-underline hover:underline"
+                                                   title="{{ $f['title'] ?? '' }}">
+                                                    {{ $f['title'] ?? 'Datei' }}
+                                                </a>
+                                            @else
+                                                <span class="flex-1 truncate text-[color:var(--nx-muted)]">{{ $f['title'] ?? 'Datei' }}</span>
+                                            @endif
+                                            <button type="button" title="Datei entfernen"
+                                                    x-on:click="await $locationsConfirm('Datei wirklich entfernen?') && $wire.deleteFile({{ (int) $f['id'] }})"
+                                                    class="rounded p-1 text-[color:var(--nx-faint)] transition-colors hover:bg-[rgba(224,49,49,.08)] hover:text-[color:var(--nx-danger)]">
+                                                @svg('heroicon-o-trash', 'w-3.5 h-3.5')
+                                            </button>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+
+                        {{-- Legacy S3-Dateien (read-only Fallback) --}}
+                        @if($hasLegacyFiles)
+                            @if($hasContextFiles)
+                                <div class="flex items-center gap-2 rounded-[6px] bg-[rgba(232,89,12,.09)] px-2.5 py-1.5 text-xs text-[color:var(--nx-warning)]">
+                                    @svg('heroicon-o-exclamation-triangle', 'w-3.5 h-3.5 shrink-0')
+                                    <span>Legacy-Dateien (S3): werden nach Migration in das neue System entfernt.</span>
+                                </div>
+                            @endif
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                                @foreach($legacyFiles as $f)
+                                    <div class="overflow-hidden rounded-[8px] border border-[color:var(--nx-line)] bg-[color:var(--nx-surface)] {{ $hasContextFiles ? 'opacity-60' : '' }}">
+                                        @if($f['is_image'] && $f['url'])
+                                            <a href="{{ $f['url'] }}" target="_blank" rel="noopener" class="block bg-[color:var(--nx-bg)]">
+                                                <img src="{{ $f['url'] }}" alt="{{ $f['filename'] }}"
+                                                     class="h-24 w-full object-cover transition-opacity hover:opacity-90">
+                                            </a>
+                                        @else
+                                            <div class="flex h-24 items-center justify-center bg-[color:var(--nx-bg)] text-[color:var(--nx-faint)]">
+                                                @svg('heroicon-o-document', 'w-8 h-8')
+                                            </div>
+                                        @endif
+                                        <div class="flex items-center gap-1 px-2 py-1 text-xs">
+                                            @if($f['url'])
+                                                <a href="{{ $f['url'] }}" target="_blank" rel="noopener"
+                                                   class="flex-1 truncate text-[color:var(--nx-text)] no-underline hover:underline"
+                                                   title="{{ $f['filename'] }}">
+                                                    {{ $f['filename'] }}
+                                                </a>
+                                            @else
+                                                <span class="flex-1 truncate text-[color:var(--nx-muted)]">{{ $f['filename'] }}</span>
+                                            @endif
+                                            <button type="button" title="Datei entfernen"
+                                                    x-on:click="await $locationsConfirm(@js('Datei „' . $f['filename'] . '“ wirklich entfernen?')) && $wire.deleteLegacyAssetFile(@js($sec['cat']), @js($f['filename']))"
+                                                    class="rounded p-1 text-[color:var(--nx-faint)] transition-colors hover:bg-[rgba(224,49,49,.08)] hover:text-[color:var(--nx-danger)]">
+                                                @svg('heroicon-o-trash', 'w-3.5 h-3.5')
+                                            </button>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+
+                        {{-- Upload-Dropzone --}}
+                        <div>
+                            <div x-data="{ over: false }"
+                                 @dragover.prevent.stop="over = true"
+                                 @dragleave.prevent.stop="over = false"
+                                 @drop.prevent.stop="
+                                     over = false;
+                                     if (!$event.dataTransfer.files.length) return;
+                                     const dt = new DataTransfer();
+                                     for (const f of $event.dataTransfer.files) dt.items.add(f);
+                                     $refs.input.files = dt.files;
+                                     $refs.input.dispatchEvent(new Event('change', { bubbles: true }));
+                                 "
+                                 @click="$refs.input.click()"
+                                 :class="over ? '{{ $dropzoneAn }}' : '{{ $dropzoneAus }}'"
+                                 class="{{ $dropzone }}">
+                                <input type="file"
+                                       multiple
+                                       wire:model="newUploadFiles"
+                                       x-ref="input"
+                                       accept="{{ $sec['accept'] }}"
+                                       class="sr-only">
+                                <div class="flex items-center justify-center gap-2 text-xs text-[color:var(--nx-muted)]">
+                                    @svg('heroicon-o-cloud-arrow-up', 'w-4 h-4')
+                                    <span>Dateien hierher ziehen oder klicken (Mehrfachauswahl)</span>
+                                </div>
+                            </div>
+                            @if(!empty($newUploadFiles))
+                                <div class="mt-2 flex items-center gap-2">
+                                    <span class="text-xs text-[color:var(--nx-muted)]">{{ count($newUploadFiles) }} Datei(en) ausgewählt</span>
+                                    <x-nx-button type="button" variant="primary" wire:click="uploadFiles('{{ $sec['cat'] }}')">
+                                        @svg('heroicon-o-cloud-arrow-up', 'w-3.5 h-3.5')
+                                        <span>Hochladen</span>
+                                    </x-nx-button>
+                                </div>
+                            @endif
+                            <div wire:loading wire:target="uploadFiles" class="mt-1 flex items-center gap-1 text-xs text-[color:var(--nx-muted)]">
+                                @svg('heroicon-o-arrow-path', 'w-3 h-3 animate-spin')
+                                Upload läuft …
+                            </div>
+                            @error('newUploadFiles') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                            <p class="m-0 mt-1 text-xs text-[color:var(--nx-faint)]">{{ $sec['hint'] }}</p>
+                        </div>
+                    </div>
+                @endforeach
+            </x-locations::kachel>
+
+            {{-- ===== Kunden-Booklet ===== --}}
+            <x-locations::kachel title="Kunden-Booklet" subtitle="Magazin-PDF zum Teilen mit Interessenten">
+                <x-slot name="action">
+                    <x-nx-button :href="route('locations.booklet.download', ['location' => $location->uuid])"
+                        data-booklet-pdf
+                        data-filename="{{ \Illuminate\Support\Str::slug($location->name ?: $location->kuerzel) }}-booklet.pdf"
+                        title="Booklet als PDF für den internen Gebrauch">
+                        @svg('heroicon-o-arrow-down-tray', 'w-3.5 h-3.5')
+                        <span>PDF intern</span>
+                    </x-nx-button>
+                </x-slot>
+
+                <div class="space-y-4 p-2">
+                    @if(session('booklet_status'))
+                        <div class="px-4 py-2.5 rounded-md bg-[rgba(47,158,68,.12)] border border-[rgba(47,158,68,.3)] text-sm text-[color:var(--nx-success)] flex items-center gap-2">
+                            @svg('heroicon-o-check-circle', 'w-4 h-4 shrink-0')
+                            {{ session('booklet_status') }}
+                        </div>
+                    @endif
 
                     {{-- Status-Block --}}
                     @if($location->bookletShareIsActive())
                         @php $url = $location->bookletPublicUrl(); @endphp
-                        <div class="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-muted-5)]/40 p-4 space-y-3">
-                            <div class="flex items-center justify-between flex-wrap gap-2">
-                                <div class="flex items-center gap-2">
-                                    <span class="inline-flex items-center gap-1 text-[0.62rem] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                        @svg('heroicon-o-link', 'w-3 h-3')
-                                        Aktiver Link
+                        <div class="space-y-3 rounded-[8px] border border-[color:var(--nx-line)] p-4">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-nx-badge variant="success" dot>Aktiver Link</x-nx-badge>
+                                <span class="text-xs text-[color:var(--nx-muted)]">
+                                    gültig bis
+                                    <span class="font-semibold tabular-nums text-[color:var(--nx-text)]">
+                                        {{ $location->booklet_share_expires_at?->format('d.m.Y H:i') ?? '—' }}
                                     </span>
-                                    <span class="text-[0.65rem] text-[var(--ui-muted)]">
-                                        gueltig bis
-                                        <span class="font-mono font-semibold text-[var(--ui-secondary)]">
-                                            {{ $location->booklet_share_expires_at?->format('d.m.Y H:i') ?? '—' }}
-                                        </span>
-                                    </span>
-                                </div>
+                                </span>
                             </div>
 
-                            <div class="flex items-center gap-2 bg-white border border-[var(--ui-border)] rounded-md px-3 py-2 font-mono text-[0.7rem] text-[var(--ui-secondary)]">
-                                <span class="line-clamp-1 flex-1 select-all">{{ $url }}</span>
-                                <button type="button"
-                                        onclick="navigator.clipboard.writeText('{{ $url }}'); this.innerText='Kopiert ✓'; setTimeout(()=>this.innerText='Kopieren', 1500);"
-                                        class="text-[0.62rem] font-bold uppercase tracking-wider px-2 py-1 rounded bg-[var(--ui-secondary)] text-white hover:opacity-90">
+                            <div class="flex items-center gap-2 rounded-[6px] border border-[color:var(--nx-line-strong)] bg-[color:var(--nx-bg)] py-1 pl-3 pr-1">
+                                <span class="line-clamp-1 flex-1 select-all font-mono text-xs text-[color:var(--nx-text)]">{{ $url }}</span>
+                                <x-nx-button type="button"
+                                    onclick="navigator.clipboard.writeText('{{ $url }}'); this.innerText='Kopiert ✓'; setTimeout(()=>this.innerText='Kopieren', 1500);">
                                     Kopieren
-                                </button>
+                                </x-nx-button>
                             </div>
 
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <a href="{{ $url }}" target="_blank" rel="noopener"
-                                   class="inline-flex items-center gap-1 text-[0.65rem] font-bold uppercase tracking-wider px-3 py-1.5 rounded border border-[var(--ui-border)] hover:bg-[var(--ui-muted-5)]">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-nx-button :href="$url" target="_blank" rel="noopener">
                                     @svg('heroicon-o-arrow-top-right-on-square', 'w-3.5 h-3.5')
-                                    Vorschau
-                                </a>
-                                <a href="{{ route('locations.booklet.download', ['location' => $location->uuid]) }}"
-                                   data-booklet-pdf
-                                   data-filename="{{ \Illuminate\Support\Str::slug($location->name ?: $location->kuerzel) }}-booklet.pdf"
-                                   class="inline-flex items-center gap-1 text-[0.65rem] font-bold uppercase tracking-wider px-3 py-1.5 rounded bg-[var(--ui-primary)] text-white hover:opacity-90">
+                                    <span>Vorschau</span>
+                                </x-nx-button>
+                                <x-nx-button variant="primary"
+                                    :href="route('locations.booklet.download', ['location' => $location->uuid])"
+                                    data-booklet-pdf
+                                    data-filename="{{ \Illuminate\Support\Str::slug($location->name ?: $location->kuerzel) }}-booklet.pdf">
                                     @svg('heroicon-o-arrow-down-tray', 'w-3.5 h-3.5')
-                                    PDF herunterladen
-                                </a>
+                                    <span>PDF herunterladen</span>
+                                </x-nx-button>
                                 <span class="flex-1"></span>
-                                <button type="button" wire:click="extendBookletShare"
-                                        class="text-[0.62rem] font-bold uppercase tracking-wider px-2 py-1 rounded border border-[var(--ui-border)] hover:bg-[var(--ui-muted-5)]">
-                                    Verlaengern
-                                </button>
-                                <button type="button" wire:click="generateBookletShare"
-                                        wire:confirm="Neuen Link erzeugen? Der bisherige Link wird sofort ungueltig."
-                                        class="text-[0.62rem] font-bold uppercase tracking-wider px-2 py-1 rounded border border-amber-300 text-amber-800 hover:bg-amber-50">
+                                <x-nx-button type="button" wire:click="extendBookletShare">Verlängern</x-nx-button>
+                                <x-nx-button type="button"
+                                    x-on:click="await $locationsConfirm('Neuen Link erzeugen? Der bisherige Link wird sofort ungültig.') && $wire.generateBookletShare()">
                                     Neu erzeugen
-                                </button>
-                                <button type="button" wire:click="revokeBookletShare"
-                                        wire:confirm="Kunden-Link sofort widerrufen?"
-                                        class="text-[0.62rem] font-bold uppercase tracking-wider px-2 py-1 rounded border border-red-300 text-red-700 hover:bg-red-50">
+                                </x-nx-button>
+                                <x-nx-button type="button" variant="danger"
+                                    x-on:click="await $locationsConfirm('Kunden-Link sofort widerrufen?') && $wire.revokeBookletShare()">
                                     Widerrufen
-                                </button>
+                                </x-nx-button>
                             </div>
                         </div>
                     @elseif($location->hasBookletShare() && $location->bookletShareIsExpired())
-                        <div class="rounded-lg border border-amber-300 bg-amber-50 p-4">
-                            <div class="flex items-start gap-2">
-                                @svg('heroicon-o-exclamation-triangle', 'w-4 h-4 text-amber-700 mt-0.5 flex-shrink-0')
-                                <div class="flex-1">
-                                    <p class="text-xs font-semibold text-amber-900 mb-0.5">Kunden-Link ist abgelaufen</p>
-                                    <p class="text-[0.65rem] text-amber-800">
-                                        Abgelaufen am {{ $location->booklet_share_expires_at?->format('d.m.Y') }}. Erzeuge einen neuen Link, falls du das Booklet wieder teilen moechtest.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                        <x-nx-callout variant="warning" title="Kunden-Link ist abgelaufen">
+                            Abgelaufen am {{ $location->booklet_share_expires_at?->format('d.m.Y') }}. Erzeuge einen neuen Link, falls du das Booklet wieder teilen möchtest.
+                        </x-nx-callout>
                     @else
-                        <div class="rounded-lg border border-dashed border-[var(--ui-border)] p-6 text-center">
-                            @svg('heroicon-o-document-text', 'w-8 h-8 text-[var(--ui-muted)] mx-auto mb-2')
-                            <p class="text-xs font-semibold text-[var(--ui-secondary)] mb-1">Noch kein Kunden-Link aktiv</p>
-                            <p class="text-[0.65rem] text-[var(--ui-muted)] max-w-md mx-auto">
-                                Erzeuge einen signed Token, ueber den Kunden das Booklet als Web-Vorschau und PDF einsehen koennen. Der Link laeuft automatisch ab und kann jederzeit widerrufen werden.
-                            </p>
+                        <div class="rounded-[8px] border border-dashed border-[color:var(--nx-line-strong)]">
+                            <x-nx-empty icon="heroicon-o-document-text">
+                                <span class="block font-semibold text-[color:var(--nx-muted)]">Noch kein Kunden-Link aktiv</span>
+                                <span class="mx-auto mt-1 block max-w-md">
+                                    Erzeuge einen signierten Link, über den Kunden das Booklet als Web-Vorschau und PDF einsehen können. Der Link läuft automatisch ab und kann jederzeit widerrufen werden.
+                                </span>
+                            </x-nx-empty>
                         </div>
                     @endif
 
-                    {{-- Gueltigkeit + Aktionen --}}
-                    <div class="flex items-end gap-2 flex-wrap pt-2 border-t border-[var(--ui-border)]/40">
+                    {{-- Gueltigkeit + Link erzeugen --}}
+                    <div class="flex flex-wrap items-end gap-2 border-t border-[color:var(--nx-line)] pt-4">
                         <div>
-                            <label class="text-[0.6rem] font-bold uppercase tracking-wider text-[var(--ui-muted)] block mb-1">Gueltigkeit (Tage)</label>
-                            <input type="number" min="1" max="365" wire:model="bookletValidDays"
-                                   class="w-24 border border-[var(--ui-border)] rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30" />
+                            <label class="mb-1 block text-xs font-semibold text-[color:var(--nx-muted)]">Gültigkeit (Tage)</label>
+                            <input type="number" min="1" max="365" wire:model="bookletValidDays" class="{{ $neuFeld }} !w-24 tabular-nums" />
                         </div>
                         @if(!$location->bookletShareIsActive())
-                            <x-ui-button type="button" variant="primary" size="sm" wire:click="generateBookletShare">
+                            <x-nx-button type="button" variant="primary" size="md" wire:click="generateBookletShare">
                                 @svg('heroicon-o-link', 'w-3.5 h-3.5')
                                 <span>Kunden-Link erzeugen</span>
-                            </x-ui-button>
+                            </x-nx-button>
                         @endif
-                        <span class="flex-1"></span>
-                        <a href="{{ route('locations.booklet.download', ['location' => $location->uuid]) }}"
-                           data-booklet-pdf
-                           data-filename="{{ \Illuminate\Support\Str::slug($location->name ?: $location->kuerzel) }}-booklet.pdf"
-                           class="inline-flex items-center gap-1 text-[0.65rem] font-bold uppercase tracking-wider px-3 py-1.5 rounded border border-[var(--ui-border)] hover:bg-[var(--ui-muted-5)]">
-                            @svg('heroicon-o-arrow-down-tray', 'w-3.5 h-3.5')
-                            PDF intern
-                        </a>
                     </div>
 
                     {{-- ===== Sektions-Auswahl ===== --}}
@@ -898,43 +837,41 @@
                         $bookletShowsPrices = ($bookletOptions['show_mietpreise'] ?? false) || ($bookletOptions['show_addons'] ?? false);
                     @endphp
 
-                    <div class="pt-3 border-t border-[var(--ui-border)]/40">
-                        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
-                            <div class="flex items-baseline gap-3 flex-wrap">
-                                <h4 class="text-[0.7rem] font-bold uppercase tracking-wider text-[var(--ui-secondary)]">Was soll im Booklet erscheinen?</h4>
-                                <span class="text-[0.6rem] text-[var(--ui-muted)] italic">Aenderungen wirken beim naechsten PDF/Vorschau.</span>
+                    <div class="border-t border-[color:var(--nx-line)] pt-4">
+                        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <h4 class="m-0 text-xs font-semibold text-[color:var(--nx-text)]">Was soll im Booklet erscheinen?</h4>
+                                <p class="m-0 mt-0.5 text-xs text-[color:var(--nx-faint)]">Änderungen wirken beim nächsten PDF bzw. der nächsten Vorschau.</p>
                             </div>
                             <div class="flex items-center gap-1.5">
-                                <button type="button" wire:click="enableAllBookletOptions"
-                                        class="inline-flex items-center gap-1 text-[0.6rem] font-bold uppercase tracking-wider px-2 py-1 rounded border border-[var(--ui-primary)]/30 text-[var(--ui-primary)] hover:bg-[var(--ui-primary)]/10">
+                                <x-nx-button type="button" wire:click="enableAllBookletOptions">
                                     @svg('heroicon-o-check-circle', 'w-3.5 h-3.5')
-                                    Alle an
-                                </button>
-                                <button type="button" wire:click="disableAllBookletOptions"
-                                        wire:confirm="Wirklich alle Sektionen deaktivieren? Es bleiben nur Name, Kuerzel, PAX und Flaeche im Booklet."
-                                        class="inline-flex items-center gap-1 text-[0.6rem] font-bold uppercase tracking-wider px-2 py-1 rounded border border-[var(--ui-border)] text-[var(--ui-muted)] hover:bg-[var(--ui-muted-5)]">
+                                    <span>Alle an</span>
+                                </x-nx-button>
+                                <x-nx-button type="button"
+                                    x-on:click="await $locationsConfirm('Wirklich alle Sektionen deaktivieren? Es bleiben nur Name, Kürzel, PAX und Fläche im Booklet.') && $wire.disableAllBookletOptions()">
                                     @svg('heroicon-o-x-circle', 'w-3.5 h-3.5')
-                                    Alle aus
-                                </button>
+                                    <span>Alle aus</span>
+                                </x-nx-button>
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                             @foreach($groups as $groupKey => $groupMeta)
                                 <div class="space-y-1.5">
-                                    <p class="text-[0.6rem] font-bold uppercase tracking-wider text-[var(--ui-muted)]">{{ $groupMeta['title'] }}</p>
-                                    <p class="text-[0.6rem] text-[var(--ui-muted)] leading-snug mb-1.5">{{ $groupMeta['subtitle'] }}</p>
+                                    <p class="m-0 text-xs font-semibold text-[color:var(--nx-muted)]">{{ $groupMeta['title'] }}</p>
+                                    <p class="m-0 mb-1.5 text-xs leading-snug text-[color:var(--nx-faint)]">{{ $groupMeta['subtitle'] }}</p>
                                     @foreach(array_filter($bookletSections, fn($s) => $s['group'] === $groupKey) as $sec)
                                         @php $active = (bool) ($bookletOptions[$sec['key']] ?? false); @endphp
                                         <button type="button" wire:click="toggleBookletOption('{{ $sec['key'] }}')"
-                                                class="w-full flex items-center gap-2 text-left text-xs px-2 py-1.5 rounded-md border transition-colors
+                                                class="flex w-full items-center gap-2 rounded-[6px] border bg-[color:var(--nx-surface)] px-2.5 py-1.5 text-left text-xs transition-colors
                                                        {{ $active
-                                                           ? 'bg-[var(--ui-primary)]/8 border-[var(--ui-primary)]/40 text-[var(--ui-secondary)]'
-                                                           : 'bg-white border-[var(--ui-border)] text-[var(--ui-muted)] hover:bg-[var(--ui-muted-5)]' }}">
-                                            <span class="flex-shrink-0 w-4 h-4 rounded border flex items-center justify-center
+                                                           ? 'border-[color:var(--nx-accent)] font-semibold text-[color:var(--nx-text)]'
+                                                           : 'border-[color:var(--nx-line-strong)] text-[color:var(--nx-muted)] hover:bg-[color:var(--nx-hover)]' }}">
+                                            <span class="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-[4px] border
                                                          {{ $active
-                                                             ? 'bg-[var(--ui-primary)] border-[var(--ui-primary)] text-white'
-                                                             : 'bg-white border-[var(--ui-border)]' }}">
+                                                             ? 'border-[color:var(--nx-accent)] bg-[color:var(--nx-accent)] text-[color:var(--nx-on-accent)]'
+                                                             : 'border-[color:var(--nx-line-strong)] bg-[color:var(--nx-surface)]' }}">
                                                 @if($active) @svg('heroicon-s-check', 'w-3 h-3') @endif
                                             </span>
                                             <span class="flex-1 leading-tight">{{ $sec['label'] }}</span>
@@ -944,21 +881,21 @@
                             @endforeach
                         </div>
 
-                        <div class="mt-3 text-[0.62rem] flex items-center gap-1.5 px-2 py-1 rounded
+                        <div class="mt-3 flex items-center gap-1.5 rounded-[6px] text-xs
                                     {{ $bookletShowsPrices
-                                       ? 'bg-amber-50 border border-amber-200 text-amber-800'
-                                       : 'text-[var(--ui-muted)]' }}">
+                                       ? 'bg-[rgba(232,89,12,.09)] px-2.5 py-1.5 text-[color:var(--nx-warning)]'
+                                       : 'text-[color:var(--nx-faint)]' }}">
                             @if($bookletShowsPrices)
                                 @svg('heroicon-o-exclamation-triangle', 'w-3.5 h-3.5 flex-shrink-0')
-                                <span class="font-semibold">Preise sind aktiv</span>
+                                <span class="font-semibold">Preise sind aktiv – die Beträge stehen im Kunden-PDF.</span>
                             @else
-                                <span class="italic">Mietpreise und Add-on-Kosten sind aus.</span>
+                                <span>Mietpreise und Add-on-Kosten sind aus.</span>
                             @endif
                         </div>
                     </div>
                 </div>
 
-                {{-- ===== Loading-Overlay fuer PDF-Render ===== --}}
+                {{-- ===== Lade-Overlay fuer den PDF-Render: dieselbe Flaeche wie x-nx-modal ===== --}}
                 <div id="booklet-pdf-overlay" class="booklet-pdf-overlay" aria-hidden="true" role="dialog" aria-live="polite">
                     <div class="booklet-pdf-overlay__card">
                         <div class="booklet-pdf-overlay__spinner"></div>
@@ -972,9 +909,7 @@
                     .booklet-pdf-overlay {
                         position: fixed;
                         inset: 0;
-                        background: rgba(14, 14, 13, 0.55);
-                        backdrop-filter: blur(4px);
-                        -webkit-backdrop-filter: blur(4px);
+                        background: rgba(15, 15, 15, .32);
                         display: none;
                         align-items: center;
                         justify-content: center;
@@ -987,21 +922,21 @@
                         opacity: 1;
                     }
                     .booklet-pdf-overlay__card {
-                        background: #f6f1e8;
-                        border: 1px solid rgba(184, 138, 62, 0.25);
+                        background: var(--nx-surface);
+                        border: 1px solid var(--nx-line);
                         border-radius: 12px;
-                        padding: 36px 44px 32px;
+                        padding: 32px 40px 28px;
                         max-width: 360px;
                         text-align: center;
-                        box-shadow: 0 24px 80px -16px rgba(20, 16, 10, 0.55);
-                        font-family: 'Inter', system-ui, sans-serif;
+                        box-shadow: var(--nx-shadow-pop);
+                        color: var(--nx-text);
                     }
                     .booklet-pdf-overlay__spinner {
-                        width: 48px;
-                        height: 48px;
-                        margin: 0 auto 18px;
-                        border: 3px solid rgba(184, 138, 62, 0.18);
-                        border-top-color: #b88a3e;
+                        width: 40px;
+                        height: 40px;
+                        margin: 0 auto 16px;
+                        border: 3px solid var(--nx-line);
+                        border-top-color: var(--nx-accent);
                         border-radius: 50%;
                         animation: booklet-spin 800ms linear infinite;
                     }
@@ -1010,28 +945,27 @@
                     }
                     .booklet-pdf-overlay__title {
                         margin: 0 0 6px;
-                        font-size: 15px;
+                        font-size: 14px;
                         font-weight: 600;
-                        color: #0e0e0d;
-                        letter-spacing: -0.01em;
+                        color: var(--nx-text);
                     }
                     .booklet-pdf-overlay__hint {
                         margin: 0;
                         font-size: 12px;
                         line-height: 1.5;
-                        color: #6b6256;
+                        color: var(--nx-muted);
                     }
                     .booklet-pdf-overlay__error {
                         margin: 14px 0 0;
                         font-size: 12px;
-                        color: #b91c1c;
+                        color: var(--nx-danger);
                         display: none;
                     }
                     .booklet-pdf-overlay.is-error .booklet-pdf-overlay__error {
                         display: block;
                     }
                     .booklet-pdf-overlay.is-error .booklet-pdf-overlay__spinner {
-                        border-top-color: #b91c1c;
+                        border-top-color: var(--nx-danger);
                         animation-play-state: paused;
                     }
                 </style>
@@ -1041,23 +975,29 @@
                         if (window.__bookletPdfOverlayBound) return;
                         window.__bookletPdfOverlayBound = true;
 
-                        const overlay = document.getElementById('booklet-pdf-overlay');
-                        const errorEl = overlay?.querySelector('[data-error]');
+                        // Das Overlay bei jedem Klick frisch suchen: nach wire:navigate
+                        // ist das Element ein anderes als beim ersten Binden.
+                        function overlayEl() { return document.getElementById('booklet-pdf-overlay'); }
 
                         function show() {
+                            const overlay = overlayEl();
                             if (!overlay) return;
+                            const errorEl = overlay.querySelector('[data-error]');
                             overlay.classList.remove('is-error');
                             if (errorEl) errorEl.textContent = '';
                             overlay.classList.add('is-active');
                             overlay.setAttribute('aria-hidden', 'false');
                         }
                         function hide() {
+                            const overlay = overlayEl();
                             if (!overlay) return;
                             overlay.classList.remove('is-active');
                             overlay.setAttribute('aria-hidden', 'true');
                         }
                         function fail(msg) {
+                            const overlay = overlayEl();
                             if (!overlay) return;
+                            const errorEl = overlay.querySelector('[data-error]');
                             overlay.classList.add('is-error');
                             if (errorEl) errorEl.textContent = msg;
                             setTimeout(hide, 4200);
@@ -1090,12 +1030,12 @@
                         });
                     })();
                 </script>
-            </x-ui-panel>
+            </x-locations::kachel>
 
         </form>
 
-        {{-- ===== Article-Picker Modal ===== --}}
-        <x-ui-modal wire:model="showArticlePickerModal" size="lg" :hideFooter="true">
+        {{-- ===== Dialog: Artikel auswaehlen ===== --}}
+        <x-nx-modal wire:model="showArticlePickerModal" size="lg" :hideFooter="true">
             <x-slot name="header">Artikel auswählen</x-slot>
 
             <div class="space-y-3">
@@ -1103,68 +1043,64 @@
                     <input
                         wire:model.live.debounce.300ms="articleSearchQuery"
                         type="text"
-                        placeholder="Suchen nach Artikelnummer (Prefix) oder Name (enthält)…"
+                        placeholder="Suchen nach Artikelnummer (Prefix) oder Name (enthält) …"
                         autocomplete="off"
-                        class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 pl-9 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30"
+                        class="h-9 w-full border bg-[color:var(--nx-surface)] border-[color:var(--nx-line-strong)] rounded-[6px] pl-9 pr-3 text-xs focus:outline-none focus:ring-1 focus:ring-[color:var(--nx-accent)]"
                     />
-                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-muted)]">
+                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--nx-muted)]">
                         @svg('heroicon-o-magnifying-glass', 'w-4 h-4')
                     </span>
-                    <div wire:loading wire:target="articleSearchQuery" class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ui-muted)]">
+                    <div wire:loading wire:target="articleSearchQuery" class="absolute right-3 top-1/2 -translate-y-1/2 text-[color:var(--nx-muted)]">
                         @svg('heroicon-o-arrow-path', 'w-4 h-4 animate-spin')
                     </div>
                 </div>
 
                 @error('articleSearchQuery')
-                    <div class="p-2 rounded border border-amber-300 bg-amber-50 text-[0.62rem] text-amber-800">{{ $message }}</div>
+                    <div class="rounded-[6px] bg-[rgba(232,89,12,.09)] px-2.5 py-1.5 text-xs text-[color:var(--nx-warning)]">{{ $message }}</div>
                 @enderror
 
                 @if(empty($articleSearchResults))
-                    <p class="text-[0.65rem] text-[var(--ui-muted)] italic text-center py-4">
-                        Keine Artikel gefunden.
-                    </p>
+                    <x-nx-empty icon="heroicon-o-magnifying-glass">Keine Artikel gefunden</x-nx-empty>
                 @else
-                    <div class="max-h-80 overflow-y-auto border border-[var(--ui-border)] rounded-md">
-                        <table class="w-full text-xs">
-                            <thead class="sticky top-0 bg-[var(--ui-muted-5)] border-b border-[var(--ui-border)]">
+                    <div class="max-h-80 overflow-y-auto rounded-[8px] border border-[color:var(--nx-line)]">
+                        <table class="w-full border-collapse text-xs">
+                            <thead class="sticky top-0 bg-[color:var(--nx-surface)]">
                                 <tr>
-                                    <th class="px-2 py-1.5 text-left text-[0.6rem] font-bold uppercase tracking-wider text-[var(--ui-muted)]">Nr.</th>
-                                    <th class="px-2 py-1.5 text-left text-[0.6rem] font-bold uppercase tracking-wider text-[var(--ui-muted)]">Name</th>
-                                    <th class="px-2 py-1.5 text-left text-[0.6rem] font-bold uppercase tracking-wider text-[var(--ui-muted)]">Gruppe</th>
-                                    <th class="px-2 py-1.5 text-right text-[0.6rem] font-bold uppercase tracking-wider text-[var(--ui-muted)]">VK</th>
-                                    <th class="px-2 py-1.5 text-center text-[0.6rem] font-bold uppercase tracking-wider text-[var(--ui-muted)]">MwSt</th>
+                                    <th class="border-b border-[color:var(--nx-line)] px-2.5 py-2 text-left text-xs font-medium text-[color:var(--nx-muted)]">Nr.</th>
+                                    <th class="border-b border-[color:var(--nx-line)] px-2.5 py-2 text-left text-xs font-medium text-[color:var(--nx-muted)]">Name</th>
+                                    <th class="border-b border-[color:var(--nx-line)] px-2.5 py-2 text-left text-xs font-medium text-[color:var(--nx-muted)]">Gruppe</th>
+                                    <th class="border-b border-[color:var(--nx-line)] px-2.5 py-2 text-right text-xs font-medium text-[color:var(--nx-muted)]">VK</th>
+                                    <th class="border-b border-[color:var(--nx-line)] px-2.5 py-2 text-center text-xs font-medium text-[color:var(--nx-muted)]">MwSt</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($articleSearchResults as $a)
                                     <tr wire:click="pickArticle('{{ $a['article_number'] }}')"
-                                        class="border-b border-[var(--ui-border)]/50 hover:bg-[var(--ui-primary)]/5 cursor-pointer last:border-b-0">
-                                        <td class="px-2 py-1.5 font-mono text-[0.65rem] font-semibold text-[var(--ui-primary)]">{{ $a['article_number'] }}</td>
-                                        <td class="px-2 py-1.5">
-                                            <span class="text-[var(--ui-secondary)] line-clamp-1">{{ $a['name'] }}</span>
+                                        class="cursor-pointer border-b border-[color:var(--nx-line)] transition-colors last:border-0 hover:bg-[color:var(--nx-hover)]">
+                                        <td class="px-2.5 py-1.5 font-mono font-semibold text-[color:var(--nx-text)]">{{ $a['article_number'] }}</td>
+                                        <td class="px-2.5 py-1.5">
+                                            <span class="line-clamp-1 text-[color:var(--nx-text)]">{{ $a['name'] }}</span>
                                         </td>
-                                        <td class="px-2 py-1.5 text-[var(--ui-muted)] text-[0.65rem]">{{ $a['group_name'] ?? '—' }}</td>
-                                        <td class="px-2 py-1.5 text-right font-mono text-[0.65rem] text-[var(--ui-muted)]">
+                                        <td class="px-2.5 py-1.5 text-[color:var(--nx-muted)]">{{ $a['group_name'] ?? '—' }}</td>
+                                        <td class="px-2.5 py-1.5 text-right tabular-nums text-[color:var(--nx-muted)]">
                                             {{ number_format((float) $a['vk'], 2, ',', '.') }} €
                                         </td>
-                                        <td class="px-2 py-1.5 text-center text-[0.65rem] text-[var(--ui-muted)]">{{ $a['mwst'] }}</td>
+                                        <td class="px-2.5 py-1.5 text-center text-[color:var(--nx-muted)]">{{ $a['mwst'] }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
-                    <p class="text-[0.6rem] text-[var(--ui-muted)] italic">
+                    <p class="m-0 text-xs text-[color:var(--nx-faint)]">
                         Beim Einbuchen werden Gruppe, Name, MwSt, EK und Procurement-Type vom Artikel übernommen. Der Preis bleibt aus dem Pricing-Eintrag.
                     </p>
                 @endif
 
-                <div class="flex justify-end pt-2 border-t border-[var(--ui-border)]">
-                    <x-ui-button type="button" variant="secondary-outline" size="sm" wire:click="closeArticlePicker">
-                        Abbrechen
-                    </x-ui-button>
+                <div class="flex justify-end border-t border-[color:var(--nx-line)] pt-4">
+                    <x-nx-button type="button" wire:click="closeArticlePicker">Abbrechen</x-nx-button>
                 </div>
             </div>
-        </x-ui-modal>
+        </x-nx-modal>
     </x-ui-page-container>
 
     @once

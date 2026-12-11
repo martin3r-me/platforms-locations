@@ -1,3 +1,12 @@
+@php
+    // Feldgeometrie wie im Basis-Tab des Events-Moduls (x-nx-input-* size="sm"):
+    // normale Formularfelder in 12px, keine dichten Tabellenzellen.
+    $nxIn   = 'w-full rounded-[6px] border border-[color:var(--nx-line-strong)] bg-[color:var(--nx-surface)] px-2.5 py-1.5 text-xs text-[color:var(--nx-text)] transition-colors focus:outline-none focus:ring-1 focus:ring-[color:var(--nx-accent)] focus:border-[color:var(--nx-accent)]';
+    $nxInMn = $nxIn . ' font-mono';
+    $nxErr  = 'm-0 mt-1 text-xs text-[color:var(--nx-danger)]';
+    $nxHint = 'm-0 mt-1 text-xs text-[color:var(--nx-muted)]';
+@endphp
+
 <x-ui-page>
     <x-slot name="navbar">
         <x-ui-page-navbar :title="$site->name" icon="heroicon-o-building-library" />
@@ -9,67 +18,61 @@
             ['label' => 'Sites', 'href' => route('locations.sites')],
             ['label' => $site->name],
         ]">
-            <x-slot name="left">
-                <x-ui-button variant="ghost" size="sm" :href="route('locations.sites')" wire:navigate>
-                    @svg('heroicon-o-arrow-left', 'w-4 h-4')
-                    <span>Zurück</span>
-                </x-ui-button>
-            </x-slot>
-            <x-ui-button variant="primary" size="sm" wire:click="save">
-                <span wire:loading.remove wire:target="save">
-                    @svg('heroicon-o-check', 'w-4 h-4')
-                    Speichern
-                </span>
-                <span wire:loading wire:target="save">Speichern …</span>
-            </x-ui-button>
-            <x-ui-button
-                variant="danger-outline"
-                size="sm"
-                wire:click="delete"
-                wire:confirm="Site &bdquo;{{ $site->name }}&ldquo; wirklich löschen?"
-            >
-                @svg('heroicon-o-trash', 'w-4 h-4')
-            </x-ui-button>
+            <div class="flex items-center gap-2">
+                <x-nx-button variant="ghost" icon type="button" title="Site löschen"
+                    class="hover:text-[color:var(--nx-danger)]"
+                    x-on:click="await $locationsConfirm({{ \Illuminate\Support\Js::from('Site „' . $site->name . '“ wirklich löschen?') }}, 'Site löschen') && $wire.delete()">
+                    @svg('heroicon-o-trash', 'w-4 h-4')
+                </x-nx-button>
+                <x-nx-button variant="primary" wire:click="save">
+                    <span wire:loading.remove wire:target="save" class="flex items-center gap-2">
+                        @svg('heroicon-o-check', 'w-4 h-4')
+                        Speichern
+                    </span>
+                    <span wire:loading wire:target="save">Speichern …</span>
+                </x-nx-button>
+            </div>
         </x-ui-page-actionbar>
     </x-slot>
 
+    {{-- Navigation zwischen den Sites - dieselbe Form wie die Navigation in der Veranstaltung --}}
     <x-slot name="sidebar">
-        <x-ui-page-sidebar title="Sites" width="w-72" :defaultOpen="true">
-            <div class="p-3 space-y-1">
+        <x-ui-page-sidebar title="Sites" width="w-72" :defaultOpen="true" side="left">
+            <nav class="p-3 space-y-0.5 text-xs">
                 @foreach($allSites as $s)
                     <a href="{{ route('locations.sites.show', $s->uuid) }}" wire:navigate
-                       class="flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors
+                       class="flex items-center gap-2 px-3 py-2 rounded-md transition no-underline
                            {{ $currentUuid === $s->uuid
-                               ? 'bg-[var(--ui-primary)]/10 text-[var(--ui-primary)] font-semibold'
-                               : 'text-[var(--ui-secondary)] hover:bg-[var(--ui-muted-5)]' }}">
-                        @svg('heroicon-o-building-library', 'w-3.5 h-3.5 flex-shrink-0')
+                               ? 'bg-[color:var(--nx-accent-soft)] text-[color:var(--nx-accent)] font-semibold'
+                               : 'text-[color:var(--nx-text)] hover:bg-[color:var(--nx-hover)]' }}">
+                        @svg('heroicon-o-building-library', 'w-4 h-4 flex-shrink-0')
                         <span class="truncate">{{ $s->name }}</span>
                     </a>
                 @endforeach
-            </div>
+            </nav>
         </x-ui-page-sidebar>
     </x-slot>
 
     <x-slot name="activity">
         <x-ui-page-sidebar title="Aktivitäten" width="w-80" :defaultOpen="false" storeKey="activityOpen" side="right">
             @if(empty($activityItems))
-                <div class="p-6 text-sm text-[var(--ui-muted)]">Keine Aktivitäten verfügbar</div>
+                <x-nx-empty icon="heroicon-o-bolt">Keine Aktivitäten</x-nx-empty>
             @else
                 <div class="p-3 space-y-3">
                     @foreach($activityItems as $act)
-                        <div class="flex items-start gap-2 text-[0.65rem]">
-                            <div class="w-6 h-6 rounded-full bg-[var(--ui-muted-5)] border border-[var(--ui-border)] flex items-center justify-center flex-shrink-0 mt-0.5">
-                                @svg('heroicon-o-user', 'w-3 h-3 text-[var(--ui-muted)]')
+                        <div class="flex items-start gap-2 text-xs">
+                            <div class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[color:var(--nx-bg)] border border-[color:var(--nx-line)]">
+                                @svg('heroicon-o-user', 'w-3 h-3 text-[color:var(--nx-muted)]')
                             </div>
-                            <div class="flex-1 min-w-0">
-                                <div class="flex items-center gap-1">
-                                    <span class="font-semibold text-[var(--ui-secondary)]">{{ $act['user_name'] }}</span>
-                                    <span class="text-[var(--ui-muted)]">{{ $act['created_at'] }}</span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-semibold text-[color:var(--nx-text)]">{{ $act['user_name'] }}</span>
+                                    <span class="text-[color:var(--nx-faint)]">{{ $act['created_at'] }}</span>
                                 </div>
                                 @if($act['message'])
-                                    <p class="text-[var(--ui-secondary)] mt-0.5">{{ $act['message'] }}</p>
+                                    <p class="m-0 mt-0.5 text-[color:var(--nx-text)]">{{ $act['message'] }}</p>
                                 @else
-                                    <p class="text-[var(--ui-muted)] mt-0.5">
+                                    <p class="m-0 mt-0.5 text-[color:var(--nx-muted)]">
                                         @switch($act['name'])
                                             @case('created') Site erstellt @break
                                             @case('updated') Site aktualisiert @break
@@ -87,177 +90,135 @@
     </x-slot>
 
     <x-ui-page-container>
-        <form wire:submit.prevent="save" class="space-y-6">
+        @include('locations::partials.confirm-modal')
 
-            {{-- ===== Panel: Stammdaten ===== --}}
-            <x-ui-panel title="Stammdaten" subtitle="Name und Beschreibung des Standorts">
-                <div class="space-y-4 p-1">
-                    <div>
-                        <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Name *</label>
-                        <input wire:model="name" type="text" placeholder="z.B. Messegelände Köln"
-                               class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                        @error('name') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
-                    </div>
+        {{-- Alle Abschnitte untereinander, jeder als Kachel - derselbe Aufbau wie
+             der Basis-Tab einer Veranstaltung. --}}
+        <form wire:submit.prevent="save" class="space-y-4 max-w-[960px] pb-10">
 
-                    <div>
-                        <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Beschreibung</label>
-                        <textarea wire:model="description" rows="3" placeholder="Optionale Beschreibung des Standorts"
-                                  class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30"></textarea>
-                    </div>
-
-                    <div>
-                        <label class="flex items-center gap-2 cursor-pointer select-none">
-                            <input wire:model="is_international" type="checkbox"
-                                   class="w-4 h-4 accent-[var(--ui-primary)] cursor-pointer">
-                            <span class="text-xs font-medium text-[var(--ui-secondary)]">Internationaler Standort</span>
+            {{-- Stammdaten --}}
+            <x-locations::kachel title="Stammdaten" subtitle="Name und Beschreibung des Standorts">
+                <div class="p-2 space-y-0.5">
+                    <x-nx-property-row icon="heroicon-o-building-library" label="Name *">
+                        <input wire:model="name" type="text" placeholder="z.B. Messegelände Köln" class="{{ $nxIn }} font-medium">
+                        @error('name') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-bars-3-bottom-left" label="Beschreibung" class="!items-start">
+                        <textarea wire:model="description" rows="3" placeholder="Optionale Beschreibung des Standorts" class="{{ $nxIn }}"></textarea>
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-globe-europe-africa" label="International">
+                        <label class="inline-flex cursor-pointer select-none items-center gap-2 text-xs text-[color:var(--nx-text)]">
+                            <input wire:model="is_international" type="checkbox" class="h-4 w-4 cursor-pointer rounded-[4px] accent-[var(--nx-accent)]">
+                            <span>Internationaler Standort</span>
                         </label>
-                    </div>
+                    </x-nx-property-row>
                 </div>
-            </x-ui-panel>
+            </x-locations::kachel>
 
-            {{-- ===== Panel: Adresse ===== --}}
-            <x-ui-panel title="Adresse" subtitle="Standort-Adresse und GPS-Koordinaten">
-                <div class="space-y-4 p-1">
-                    <div class="grid grid-cols-[1fr_80px] gap-3">
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Straße</label>
-                            <input wire:model.live.debounce.500ms="street" type="text" placeholder="z.B. Messeplatz"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
+            {{-- Adresse --}}
+            <x-locations::kachel title="Adresse" subtitle="Standort-Adresse und GPS-Koordinaten">
+                <div class="p-2 space-y-0.5">
+                    <x-nx-property-row icon="heroicon-o-map-pin" label="Straße / Nr.">
+                        <div class="grid grid-cols-[1fr_80px] gap-2">
+                            <input wire:model.live.debounce.500ms="street" type="text" placeholder="z.B. Messeplatz" class="{{ $nxIn }}">
+                            <input wire:model="street_number" type="text" placeholder="1" class="{{ $nxIn }}">
                         </div>
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Nr.</label>
-                            <input wire:model="street_number" type="text" placeholder="1"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-map" label="PLZ / Ort">
+                        <div class="grid grid-cols-[100px_1fr] gap-2">
+                            <input wire:model="postal_code" type="text" placeholder="50679" class="{{ $nxIn }}">
+                            <input wire:model.live.debounce.500ms="city" type="text" placeholder="Köln" class="{{ $nxIn }}">
                         </div>
-                    </div>
-
-                    <div class="grid grid-cols-[100px_1fr] gap-3">
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">PLZ</label>
-                            <input wire:model="postal_code" type="text" placeholder="50679"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                        </div>
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Ort</label>
-                            <input wire:model.live.debounce.500ms="city" type="text" placeholder="Köln"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                        </div>
-                    </div>
+                    </x-nx-property-row>
 
                     @if(!empty($addressSuggestions))
-                        <ul class="bg-white border border-[var(--ui-border)] rounded-md shadow-xl max-h-60 overflow-y-auto">
-                            @foreach($addressSuggestions as $i => $s)
-                                <li>
-                                    <button type="button"
-                                            wire:click.prevent="selectSuggestion({{ $i }})"
-                                            class="w-full text-left px-3 py-2 text-xs hover:bg-[var(--ui-muted-5)] border-b border-[var(--ui-border)]/30 last:border-b-0">
-                                        <div class="flex items-start gap-2">
-                                            @svg('heroicon-o-map-pin', 'w-3.5 h-3.5 text-[var(--ui-muted)] flex-shrink-0 mt-0.5')
+                        <div class="px-2 py-1.5">
+                            <ul class="m-0 max-h-60 list-none overflow-y-auto rounded-[8px] border border-[color:var(--nx-line)] bg-[color:var(--nx-surface)] p-0 py-1 shadow-[var(--nx-shadow-pop)]">
+                                @foreach($addressSuggestions as $i => $s)
+                                    <li>
+                                        <button type="button" wire:click.prevent="selectSuggestion({{ $i }})"
+                                                class="flex w-full items-start gap-2 px-3 py-1.5 text-left text-xs text-[color:var(--nx-text)] transition-colors hover:bg-[color:var(--nx-hover)]">
+                                            @svg('heroicon-o-map-pin', 'w-3.5 h-3.5 text-[color:var(--nx-faint)] shrink-0 mt-0.5')
                                             <span class="line-clamp-2">{{ $s['display'] }}</span>
-                                        </div>
-                                    </button>
-                                </li>
-                            @endforeach
-                        </ul>
+                                        </button>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
                     @endif
 
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Bundesland</label>
-                            <input wire:model="state" type="text" placeholder="NRW"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
+                    <x-nx-property-row icon="heroicon-o-flag" label="Bundesland / Land">
+                        <div class="grid grid-cols-2 gap-2">
+                            <input wire:model="state" type="text" placeholder="NRW" class="{{ $nxIn }}">
+                            <input wire:model="country" type="text" placeholder="Deutschland" class="{{ $nxIn }}">
                         </div>
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Land</label>
-                            <input wire:model="country" type="text" placeholder="Deutschland"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-clock" label="Ländercode / Zeitzone">
+                        <div class="grid grid-cols-[80px_1fr] gap-2">
+                            <input wire:model="country_code" type="text" maxlength="2" placeholder="DE" class="{{ $nxInMn }} uppercase">
+                            <input wire:model="timezone" type="text" placeholder="Europe/Berlin" class="{{ $nxIn }}">
                         </div>
-                    </div>
-
-                    <div class="grid grid-cols-[80px_1fr] gap-3">
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Ländercode</label>
-                            <input wire:model="country_code" type="text" maxlength="2" placeholder="DE"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-globe-alt" label="GPS-Koordinaten">
+                        <div class="flex items-center justify-between gap-2">
+                            @if($latitude !== null && $longitude !== null)
+                                <span class="font-mono text-xs tabular-nums text-[color:var(--nx-text)]">
+                                    {{ number_format($latitude, 6) }}, {{ number_format($longitude, 6) }}
+                                </span>
+                                <button type="button" wire:click="clearCoordinates"
+                                        class="flex items-center gap-1 text-xs text-[color:var(--nx-muted)] transition-colors hover:text-[color:var(--nx-danger)]">
+                                    @svg('heroicon-o-x-mark', 'w-3.5 h-3.5')
+                                    Position entfernen
+                                </button>
+                            @else
+                                <span class="text-xs text-[color:var(--nx-faint)]">Tipp: Adresse eingeben, Vorschlag wählen.</span>
+                            @endif
                         </div>
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Zeitzone</label>
-                            <input wire:model="timezone" type="text" placeholder="Europe/Berlin"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                        </div>
-                    </div>
-
-                    <div class="flex items-center justify-between">
-                        <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)]">GPS-Koordinaten</label>
-                        @if($latitude !== null && $longitude !== null)
-                            <button type="button" wire:click="clearCoordinates"
-                                    class="text-[0.62rem] text-[var(--ui-muted)] hover:text-red-600 flex items-center gap-1">
-                                @svg('heroicon-o-x-mark', 'w-3 h-3')
-                                Position entfernen
-                            </button>
-                        @endif
-                    </div>
-                    @if($latitude !== null && $longitude !== null)
-                        <span class="font-mono text-[0.6rem] text-[var(--ui-muted)]">
-                            {{ number_format($latitude, 6) }}, {{ number_format($longitude, 6) }}
-                        </span>
-                    @else
-                        <span class="text-[0.6rem] text-[var(--ui-muted)]">Tipp: Adresse eingeben, Vorschlag wählen.</span>
-                    @endif
+                    </x-nx-property-row>
                 </div>
-            </x-ui-panel>
+            </x-locations::kachel>
 
-            {{-- ===== Panel: Kontakt ===== --}}
-            <x-ui-panel title="Kontakt" subtitle="Telefon, E-Mail, Website">
-                <div class="space-y-4 p-1">
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Telefon</label>
-                            <input wire:model="phone" type="text" placeholder="+49 221 12345"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                        </div>
-                        <div>
-                            <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">E-Mail</label>
-                            <input wire:model="email" type="email" placeholder="info@example.com"
-                                   class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                            @error('email') <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="text-[0.65rem] font-semibold text-[var(--ui-muted)] block mb-1">Website</label>
-                        <input wire:model="website" type="text" placeholder="https://www.example.com"
-                               class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30">
-                    </div>
+            {{-- Kontakt --}}
+            <x-locations::kachel title="Kontakt" subtitle="Telefon, E-Mail, Website">
+                <div class="p-2 space-y-0.5">
+                    <x-nx-property-row icon="heroicon-o-phone" label="Telefon">
+                        <input wire:model="phone" type="text" placeholder="+49 221 12345" class="{{ $nxIn }}">
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-envelope" label="E-Mail">
+                        <input wire:model="email" type="email" placeholder="info@example.com" class="{{ $nxIn }}">
+                        @error('email') <p class="{{ $nxErr }}">{{ $message }}</p> @enderror
+                    </x-nx-property-row>
+                    <x-nx-property-row icon="heroicon-o-link" label="Website">
+                        <input wire:model="website" type="text" placeholder="https://www.example.com" class="{{ $nxIn }}">
+                    </x-nx-property-row>
                 </div>
-            </x-ui-panel>
+            </x-locations::kachel>
 
-            {{-- ===== Panel: Notizen ===== --}}
-            <x-ui-panel title="Notizen" subtitle="Interne Notizen zum Standort">
-                <div class="p-1">
-                    <textarea wire:model="notes" rows="4" placeholder="Interne Notizen..."
-                              class="w-full border border-[var(--ui-border)] rounded-md px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ui-primary)]/30"></textarea>
+            {{-- Notizen --}}
+            <x-locations::kachel title="Notizen" subtitle="Interne Notizen zum Standort">
+                <div class="p-2">
+                    <textarea wire:model="notes" rows="4" placeholder="Interne Notizen …" class="{{ $nxIn }}"></textarea>
                 </div>
-            </x-ui-panel>
+            </x-locations::kachel>
 
-            {{-- ===== Panel: Site-Bilder fuer Booklet ===== --}}
-            <x-ui-panel title="Site-Bilder" subtitle="Erscheinen im Booklet als Einleitung zu jeder zugeordneten Location">
-                <div class="p-1 space-y-3">
+            {{-- Site-Bilder fuer das Booklet --}}
+            <x-locations::kachel title="Site-Bilder"
+                :subtitle="count($siteImages ?? []) . ' ' . (count($siteImages ?? []) === 1 ? 'Bild' : 'Bilder') . ' · erscheinen im Booklet als Einleitung zu jeder zugeordneten Location'">
+                <div class="p-2 space-y-3">
                     @if(!empty($siteImages))
                         <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
                             @foreach($siteImages as $img)
-                                <div class="relative border border-[var(--ui-border)] rounded-md overflow-hidden bg-[var(--ui-muted-5)]">
-                                    <a href="{{ $img['url'] }}" target="_blank" rel="noopener" class="block bg-white">
+                                <div class="relative overflow-hidden rounded-[8px] border border-[color:var(--nx-line)] bg-[color:var(--nx-surface)]">
+                                    <a href="{{ $img['url'] }}" target="_blank" rel="noopener" class="block bg-[color:var(--nx-bg)]">
                                         <img src="{{ $img['thumbnail'] ?? $img['url'] }}" alt="{{ $img['title'] }}"
-                                             class="w-full h-28 object-cover hover:opacity-90 transition-opacity">
+                                             class="h-28 w-full object-cover transition-opacity hover:opacity-90">
                                     </a>
-                                    <div class="p-1.5 flex items-center gap-1 text-[0.6rem]">
-                                        <span class="truncate flex-1 text-[var(--ui-muted)]" title="{{ $img['title'] }}">{{ $img['title'] }}</span>
-                                        <button type="button"
-                                                wire:click="deleteSiteImage({{ $img['id'] }})"
-                                                wire:confirm="Bild wirklich entfernen?"
-                                                class="text-red-600 hover:bg-red-50 rounded p-1">
-                                            @svg('heroicon-o-trash', 'w-3 h-3')
+                                    <div class="flex items-center gap-1 px-2 py-1 text-xs">
+                                        <span class="flex-1 truncate text-[color:var(--nx-muted)]" title="{{ $img['title'] }}">{{ $img['title'] }}</span>
+                                        <button type="button" title="Bild entfernen"
+                                                x-on:click="await $locationsConfirm('Bild wirklich entfernen?') && $wire.deleteSiteImage({{ (int) $img['id'] }})"
+                                                class="rounded p-1 text-[color:var(--nx-faint)] transition-colors hover:bg-[rgba(224,49,49,.08)] hover:text-[color:var(--nx-danger)]">
+                                            @svg('heroicon-o-trash', 'w-3.5 h-3.5')
                                         </button>
                                     </div>
                                 </div>
@@ -277,48 +238,44 @@
                              $refs.input.dispatchEvent(new Event('change', { bubbles: true }));
                          "
                          @click="$refs.input.click()"
-                         :class="over ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)]/5' : 'border-[var(--ui-border)] bg-[var(--ui-muted-5)]/30 hover:bg-[var(--ui-muted-5)]/50'"
-                         class="border-2 border-dashed rounded-md px-3 py-4 text-center cursor-pointer transition-colors">
+                         :class="over ? 'border-[color:var(--nx-accent)] bg-[color:var(--nx-accent-soft)]' : 'border-[color:var(--nx-line-strong)] hover:bg-[color:var(--nx-hover)]'"
+                         class="cursor-pointer rounded-[8px] border border-dashed px-3 py-4 text-center transition-colors">
                         <input type="file"
                                multiple
                                wire:model="newSiteImages"
                                x-ref="input"
                                accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                                class="sr-only">
-                        <div class="flex items-center gap-2 justify-center text-[0.65rem] text-[var(--ui-muted)]">
+                        <div class="flex items-center justify-center gap-2 text-xs text-[color:var(--nx-muted)]">
                             @svg('heroicon-o-cloud-arrow-up', 'w-4 h-4')
                             <span>Bilder hierher ziehen oder klicken (Mehrfachauswahl)</span>
                         </div>
-                        <div wire:loading wire:target="newSiteImages,uploadSiteImages" class="mt-1 flex items-center justify-center gap-1 text-[0.62rem] text-[var(--ui-muted)]">
+                        <div wire:loading wire:target="newSiteImages,uploadSiteImages" class="mt-1 flex items-center justify-center gap-1 text-xs text-[color:var(--nx-muted)]">
                             @svg('heroicon-o-arrow-path', 'w-3 h-3 animate-spin')
-                            Upload laeuft …
+                            Upload läuft …
                         </div>
                         @error('newSiteImages')
-                            <p class="mt-1 text-[0.62rem] text-red-600">{{ $message }}</p>
+                            <p class="{{ $nxErr }}">{{ $message }}</p>
                         @enderror
-                        <p class="mt-1 text-[0.62rem] text-[var(--ui-muted)]">PNG, JPG oder WEBP, max. 15 MB pro Bild.</p>
+                        <p class="m-0 mt-1 text-xs text-[color:var(--nx-faint)]">PNG, JPG oder WEBP, max. 15 MB pro Bild.</p>
                     </div>
                 </div>
-            </x-ui-panel>
+            </x-locations::kachel>
 
-            {{-- ===== Panel: Zugehörige Locations ===== --}}
-            <x-ui-panel title="Zugehörige Locations" subtitle="Locations an diesem Standort">
-                <div class="p-1">
-                    @if($locations->isEmpty())
-                        <p class="text-[0.62rem] text-[var(--ui-muted)]">Noch keine Locations diesem Site zugeordnet.</p>
-                    @else
-                        <div class="space-y-1">
-                            @foreach($locations as $loc)
-                                <a href="{{ route('locations.show', $loc->uuid) }}" wire:navigate
-                                   class="flex items-center gap-2 px-3 py-2 rounded-md text-xs text-[var(--ui-secondary)] hover:bg-[var(--ui-muted-5)] transition-colors">
-                                    <span class="font-mono font-bold text-[0.6rem] px-1.5 py-0.5 rounded bg-[var(--ui-muted-5)] border border-[var(--ui-border)]/60 uppercase">{{ $loc->kuerzel }}</span>
-                                    <span class="truncate">{{ $loc->name }}</span>
-                                </a>
-                            @endforeach
-                        </div>
-                    @endif
-                </div>
-            </x-ui-panel>
+            {{-- Zugehoerige Locations --}}
+            <x-locations::kachel title="Zugehörige Locations"
+                :subtitle="$locations->count() . ' ' . ($locations->count() === 1 ? 'Location' : 'Locations') . ' an diesem Standort'">
+                @forelse($locations as $loc)
+                    <a href="{{ route('locations.show', $loc->uuid) }}" wire:navigate wire:key="site-loc-{{ $loc->uuid }}"
+                       class="flex items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-2.5 no-underline transition-colors last:border-0 hover:bg-[color:var(--nx-hover)]">
+                        <span class="shrink-0 rounded bg-[color:var(--nx-bg)] px-1.5 py-0.5 font-mono text-xs font-bold uppercase text-[color:var(--nx-muted)]">{{ $loc->kuerzel }}</span>
+                        <span class="min-w-0 flex-1 truncate text-xs font-medium text-[color:var(--nx-text)]">{{ $loc->name }}</span>
+                        @svg('heroicon-o-chevron-right', 'w-4 h-4 shrink-0 text-[color:var(--nx-faint)]')
+                    </a>
+                @empty
+                    <x-nx-empty icon="heroicon-o-building-office">Noch keine Locations diesem Site zugeordnet</x-nx-empty>
+                @endforelse
+            </x-locations::kachel>
 
         </form>
     </x-ui-page-container>
