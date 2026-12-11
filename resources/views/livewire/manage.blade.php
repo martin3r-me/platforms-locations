@@ -13,7 +13,7 @@
     <x-slot name="actionbar">
         <x-ui-page-actionbar :breadcrumbs="[
             ['label' => 'Locations', 'href' => route('locations.dashboard'), 'icon' => 'map-pin'],
-            ['label' => 'Locations'],
+            ['label' => 'Alle Locations'],
         ]">
             <x-nx-button variant="primary" wire:click="openCreate">
                 <span class="flex items-center gap-2">

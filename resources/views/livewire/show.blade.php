@@ -52,7 +52,7 @@
     <x-slot name="actionbar">
         <x-ui-page-actionbar :breadcrumbs="[
             ['label' => 'Locations', 'href' => route('locations.dashboard'), 'icon' => 'map-pin'],
-            ['label' => 'Locations', 'href' => route('locations.manage')],
+            ['label' => 'Alle Locations', 'href' => route('locations.manage')],
             ['label' => $location->name],
         ]">
             <div class="flex items-center gap-2">
