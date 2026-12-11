@@ -295,17 +295,9 @@ class SiteShow extends Component
 
     public function render()
     {
-        $team = Auth::user()->currentTeam;
-
-        $allSites = LocationSite::where('team_id', $team->id)
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->get(['uuid', 'name']);
-
         $locations = $this->site->locations()->get(['uuid', 'name', 'kuerzel']);
 
         return view('locations::livewire.site-show', [
-            'allSites'  => $allSites,
             'locations' => $locations,
         ])->layout('platform::layouts.app');
     }

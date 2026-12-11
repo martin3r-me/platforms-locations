@@ -35,24 +35,6 @@
         </x-ui-page-actionbar>
     </x-slot>
 
-    {{-- Navigation zwischen den Sites - dieselbe Form wie die Navigation in der Veranstaltung --}}
-    <x-slot name="sidebar">
-        <x-ui-page-sidebar title="Sites" width="w-72" :defaultOpen="true" side="left">
-            <nav class="p-3 space-y-0.5 text-xs">
-                @foreach($allSites as $s)
-                    <a href="{{ route('locations.sites.show', $s->uuid) }}" wire:navigate
-                       class="flex items-center gap-2 px-3 py-2 rounded-md transition no-underline
-                           {{ $currentUuid === $s->uuid
-                               ? 'bg-[color:var(--nx-accent-soft)] text-[color:var(--nx-accent)] font-semibold'
-                               : 'text-[color:var(--nx-text)] hover:bg-[color:var(--nx-hover)]' }}">
-                        @svg('heroicon-o-building-library', 'w-4 h-4 flex-shrink-0')
-                        <span class="truncate">{{ $s->name }}</span>
-                    </a>
-                @endforeach
-            </nav>
-        </x-ui-page-sidebar>
-    </x-slot>
-
     <x-slot name="activity">
         <x-ui-page-sidebar title="Aktivitäten" width="w-80" :defaultOpen="false" storeKey="activityOpen" side="right">
             @if(empty($activityItems))

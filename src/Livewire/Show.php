@@ -1119,7 +1119,6 @@ class Show extends Component
     public function render()
     {
         return view('locations::livewire.show', [
-            'allLocations' => $this->allLocations,
             'allSites'     => $this->allSites,
         ])->layout('platform::layouts.app');
     }

@@ -31,24 +31,6 @@
         ['value' => 'einmalig',   'label' => 'einmalig'],
         ['value' => 'pro_stueck', 'label' => 'pro Stück'],
     ];
-
-    // Navigation links: Locations nach Site gruppiert, zuletzt die ohne Site.
-    $navGruppen = [];
-    $alle = collect($allLocations);
-    if ($allSites->isNotEmpty()) {
-        foreach ($allSites as $navSite) {
-            $locs = $alle->where('site_id', $navSite->id);
-            if ($locs->isNotEmpty()) {
-                $navGruppen[] = ['label' => $navSite->name, 'locations' => $locs];
-            }
-        }
-        $ohneSite = $alle->filter(fn ($l) => empty($l->site_id));
-        if ($ohneSite->isNotEmpty()) {
-            $navGruppen[] = ['label' => 'Ohne Site', 'locations' => $ohneSite];
-        }
-    } else {
-        $navGruppen[] = ['label' => null, 'locations' => $alle];
-    }
 @endphp
 
 <x-ui-page>
@@ -88,33 +70,6 @@
                 </x-nx-button>
             </div>
         </x-ui-page-actionbar>
-    </x-slot>
-
-    {{-- Navigation zwischen den Locations - dieselbe Form wie die Navigation in der Veranstaltung --}}
-    <x-slot name="sidebar">
-        <x-ui-page-sidebar title="Locations" width="w-72" :defaultOpen="true" side="left">
-            <nav class="p-3 space-y-4 text-xs">
-                @foreach($navGruppen as $gruppe)
-                    <div>
-                        @if($gruppe['label'])
-                            <div class="text-xs font-medium text-[color:var(--nx-muted)] uppercase tracking-wider px-3 mb-1">{{ $gruppe['label'] }}</div>
-                        @endif
-                        <div class="space-y-0.5">
-                            @foreach($gruppe['locations'] as $loc)
-                                <a href="{{ route('locations.show', $loc->uuid) }}" wire:navigate
-                                   class="flex items-center gap-2 px-3 py-2 rounded-md transition no-underline
-                                       {{ $currentUuid === $loc->uuid
-                                           ? 'bg-[color:var(--nx-accent-soft)] text-[color:var(--nx-accent)] font-semibold'
-                                           : 'text-[color:var(--nx-text)] hover:bg-[color:var(--nx-hover)]' }}">
-                                    <span class="{{ $chip }}">{{ $loc->kuerzel }}</span>
-                                    <span class="truncate">{{ $loc->name }}</span>
-                                </a>
-                            @endforeach
-                        </div>
-                    </div>
-                @endforeach
-            </nav>
-        </x-ui-page-sidebar>
     </x-slot>
 
     <x-slot name="activity">
