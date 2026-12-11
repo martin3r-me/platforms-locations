@@ -17,7 +17,7 @@
     // Spaltenkopf und Zeile der drei Listen (Bestuhlung, Mietpreise, Add-ons)
     $kopf  = 'grid items-center gap-2 border-b border-[color:var(--nx-line)] bg-[color:var(--nx-bg)] px-4 py-1.5 text-xs font-semibold text-[color:var(--nx-muted)]';
     $zeile = 'group grid items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-1.5 transition-colors last:border-0 hover:bg-[color:var(--nx-hover)]';
-    $zeileLoeschen = 'rounded-[6px] p-1.5 text-[color:var(--nx-faint)] opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-[rgba(224,49,49,.08)] hover:text-[color:var(--nx-danger)]';
+    $zeileLoeschen = 'rounded-[6px] p-1.5 text-[color:var(--nx-faint)] opacity-0 transition group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[rgba(224,49,49,.08)] hover:text-[color:var(--nx-danger)]';
     $iconKnopf = 'rounded-[6px] p-1.5 text-[color:var(--nx-muted)] transition-colors hover:bg-[color:var(--nx-hover)] hover:text-[color:var(--nx-text)]';
     $chip = 'shrink-0 rounded bg-[color:var(--nx-bg)] px-1.5 py-0.5 font-mono text-xs font-bold uppercase text-[color:var(--nx-muted)]';
 
@@ -220,7 +220,8 @@
                     x-init="boot()"
                     class="space-y-2 p-2"
                 >
-                    <div class="relative z-[1000]">
+                    {{-- Nur ueber der Karte darunter (eigener z-0-Kontext), aber unter Dialogen (z-100) --}}
+                    <div class="relative z-10">
                         <input
                             wire:model.live.debounce.400ms="adresse"
                             type="text"
@@ -234,7 +235,7 @@
                         </div>
 
                         @if(!empty($addressSuggestions))
-                            <ul class="absolute left-0 right-0 top-full z-[1100] m-0 mt-1 max-h-60 list-none overflow-y-auto rounded-[8px] border border-[color:var(--nx-line)] bg-[color:var(--nx-surface)] p-0 py-1 shadow-[var(--nx-shadow-pop)]">
+                            <ul class="absolute left-0 right-0 top-full z-20 m-0 mt-1 max-h-60 list-none overflow-y-auto rounded-[8px] border border-[color:var(--nx-line)] bg-[color:var(--nx-surface)] p-0 py-1 shadow-[var(--nx-shadow-pop)]">
                                 @foreach($addressSuggestions as $i => $s)
                                     <li>
                                         <button type="button" wire:click.prevent="selectSuggestion({{ $i }})"

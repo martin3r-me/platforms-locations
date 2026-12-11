@@ -342,9 +342,6 @@ class Show extends Component
 
         $this->location->refresh();
         $this->loadForm();
-
-        // Name/Kuerzel/Site koennen sich geaendert haben — Sidebar-Cache busten.
-        unset($this->allLocations);
     }
 
     public function delete(): void
@@ -1091,20 +1088,6 @@ class Show extends Component
     protected function isEventsArticleModelAvailable(): bool
     {
         return class_exists('\\Platform\\Events\\Models\\Article');
-    }
-
-    /**
-     * Sidebar-Navigation (alle Locations des Teams). persist:true cached
-     * ueber Livewire-Roundtrips hinweg — sonst laeuft die Query bei jedem
-     * Tastendruck im debounced Adressfeld erneut. save() bustet den Cache.
-     */
-    #[Computed(persist: true, seconds: 300)]
-    public function allLocations()
-    {
-        return Location::where('team_id', Auth::user()->currentTeam->id)
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->get(['uuid', 'name', 'kuerzel', 'site_id']);
     }
 
     #[Computed(persist: true, seconds: 300)]

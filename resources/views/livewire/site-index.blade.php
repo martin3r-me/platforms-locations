@@ -74,8 +74,8 @@
                                         <span class="text-xs tabular-nums text-[color:var(--nx-muted)]">{{ $site->locations_count }}</span>
                                     </x-nx-table-cell>
                                     <x-nx-table-cell align="right">
-                                        {{-- Sekundaeraktionen ruhig bis zum Hovern --}}
-                                        <div class="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                                        {{-- Sekundaeraktionen ruhig bis zum Hovern; auf Touch-Geraeten immer sichtbar --}}
+                                        <div class="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                                             <x-nx-button variant="ghost" icon :href="route('locations.sites.show', $site->uuid)" wire:navigate title="Bearbeiten">
                                                 @svg('heroicon-o-pencil-square', 'w-4 h-4')
                                             </x-nx-button>

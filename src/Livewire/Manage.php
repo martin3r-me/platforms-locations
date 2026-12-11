@@ -124,7 +124,6 @@ class Manage extends Component
 
         return view('locations::livewire.manage', [
             'locations'    => $locations,
-            'allLocations' => $locations,
         ])->layout('platform::layouts.app');
     }
 }

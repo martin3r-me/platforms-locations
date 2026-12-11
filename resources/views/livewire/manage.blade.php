@@ -37,9 +37,9 @@
 
             {{-- Kennzahlen wie ueber der Veranstaltungsliste --}}
             <x-nx-stat-grid cols="3">
-                <x-nx-stat label="Locations" :value="(string) $locations->count()"
+                <x-nx-stat label="Locations" :value="(string) $locations->count()" hint="insgesamt"
                     icon="heroicon-o-map-pin" accent="var(--nx-accent)" />
-                <x-nx-stat label="Sites" :value="(string) $locations->pluck('site_id')->filter()->unique()->count()"
+                <x-nx-stat label="Sites" :value="(string) $locations->pluck('site_id')->filter()->unique()->count()" hint="Standorte"
                     icon="heroicon-o-building-library" accent="var(--nx-info)" />
                 <x-nx-stat label="Kapazität" :value="number_format((int) $locations->sum('pax_max'), 0, ',', '.')" hint="PAX gesamt"
                     icon="heroicon-o-users" accent="var(--nx-success)" />
@@ -108,8 +108,8 @@
                                         </div>
                                     </x-nx-table-cell>
                                     <x-nx-table-cell align="right">
-                                        {{-- Sekundaeraktionen ruhig bis zum Hovern --}}
-                                        <div class="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                                        {{-- Sekundaeraktionen ruhig bis zum Hovern; auf Touch-Geraeten immer sichtbar --}}
+                                        <div class="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                                             <x-nx-button variant="ghost" icon :href="route('locations.show', $location->uuid)" wire:navigate title="Bearbeiten">
                                                 @svg('heroicon-o-pencil-square', 'w-4 h-4')
                                             </x-nx-button>
@@ -170,7 +170,7 @@
                         </div>
 
                         @if(!empty($addressSuggestions))
-                            <ul class="absolute left-0 right-0 top-full z-[1100] m-0 mt-1 max-h-60 list-none overflow-y-auto rounded-[8px] border border-[color:var(--nx-line)] bg-[color:var(--nx-surface)] p-0 py-1 shadow-[var(--nx-shadow-pop)]">
+                            <ul class="absolute left-0 right-0 top-full z-20 m-0 mt-1 max-h-60 list-none overflow-y-auto rounded-[8px] border border-[color:var(--nx-line)] bg-[color:var(--nx-surface)] p-0 py-1 shadow-[var(--nx-shadow-pop)]">
                                 @foreach($addressSuggestions as $i => $s)
                                     <li>
                                         <button type="button" wire:click.prevent="selectSuggestion({{ $i }})"
